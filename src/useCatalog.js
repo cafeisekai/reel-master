@@ -22,15 +22,24 @@ export function useCatalog() {
   const [error, setError] = useState('');
   const current = useRef(null);
   const busy = useRef(false);
+  const again = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (busy.current || !current.current) return;
+    if (!current.current) return;
+    // Diminta saat sinkron masih berjalan: ulangi sekali lagi setelahnya.
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
     busy.current = true;
     setLoading(true);
     setError('');
     try {
-      current.current = await syncDb(current.current, fetchSyncPage);
-      setDb(current.current);
+      do {
+        again.current = false;
+        current.current = await syncDb(current.current, fetchSyncPage);
+        setDb(current.current);
+      } while (again.current);
       const file = dbFile();
       if (!file.exists) file.create();
       file.write(JSON.stringify(current.current));

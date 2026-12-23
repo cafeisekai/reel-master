@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   BackHandler,
   FlatList,
   Pressable,
@@ -13,7 +15,10 @@ import {
   View,
 } from 'react-native';
 
+import { change } from './actions';
 import { entries, sizeText, SORTS, thumbUrl } from './catalog';
+import { Menu, Prompt } from './Dialogs';
+import { folderTree, mediaIn } from './folders';
 import Preview from './Preview';
 import { C } from './theme';
 import { useCatalog } from './useCatalog';
@@ -51,6 +56,10 @@ export default function Browser({ onSettings }) {
   const [sort, setSort] = useState('name');
   const [grid, setGrid] = useState(true);
   const [preview, setPreview] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const [dialog, setDialog] = useState(null);
+  const [working, setWorking] = useState(false);
+  const selecting = selected.size > 0;
   const { width } = useWindowDimensions();
   const size = Math.floor((width - 16) / 3);
 
@@ -63,33 +72,147 @@ export default function Browser({ onSettings }) {
   // Tombol kembali HP: hapus pencarian dulu, lalu naik satu folder.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (query) setQuery('');
+      if (selecting) setSelected(new Set());
+      else if (query) setQuery('');
       else if (folderId) setFolderId(folder?.parent_id || '');
       else return false;
       return true;
     });
     return () => sub.remove();
-  }, [query, folderId, folder]);
+  }, [selecting, query, folderId, folder]);
 
-  const open = useCallback((item) => {
+  const toggle = (id) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const open = (item) => {
     if (item.type === 'folder') {
       setFolderId(item.id);
       setQuery('');
-    } else setPreview(item);
-  }, []);
+    } else if (selecting) toggle(item.id);
+    else setPreview(item);
+  };
+
+  // Semua perubahan lewat sini: kirim, sinkronkan, atau tampilkan alasan gagalnya.
+  const run = async (path, body) => {
+    setDialog(null);
+    setWorking(true);
+    try {
+      await change(path, body);
+      setSelected(new Set());
+      await refresh();
+    } catch (e) {
+      Alert.alert('Gagal', e?.message || String(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const newFolder = () =>
+    setDialog({
+      type: 'prompt',
+      title: 'Folder baru',
+      onSubmit: (name) =>
+        run('/v1/folders', { action: 'create', name, parent_id: folderId }),
+    });
+
+  const moveMedia = () => {
+    const ids = [...selected];
+    setDialog({
+      type: 'menu',
+      title: `Pindahkan ${ids.length} media ke`,
+      options: folderTree(db).map((f) => ({
+        key: f.id || 'root',
+        label: f.name,
+        indent: f.depth,
+        onPress: () => run('/v1/move', { ids, folder_id: f.id }),
+      })),
+    });
+  };
+
+  const moveFolder = (item) =>
+    setDialog({
+      type: 'menu',
+      title: `Pindahkan folder "${item.name}" ke`,
+      options: folderTree(db, item.id).map((f) => ({
+        key: f.id || 'root',
+        label: f.name,
+        indent: f.depth,
+        onPress: () => run('/v1/folders', { action: 'update', id: item.id, parent_id: f.id }),
+      })),
+    });
+
+  const folderMenu = (item) =>
+    setDialog({
+      type: 'menu',
+      title: item.name,
+      options: [
+        {
+          label: 'Pilih semua isinya',
+          onPress: () => {
+            setDialog(null);
+            setFolderId(item.id);
+            setQuery('');
+            setSelected(new Set(mediaIn(db, item.id)));
+          },
+        },
+        {
+          label: 'Ganti nama',
+          onPress: () =>
+            setDialog({
+              type: 'prompt',
+              title: 'Ganti nama folder',
+              initial: item.name,
+              onSubmit: (name) => run('/v1/folders', { action: 'update', id: item.id, name }),
+            }),
+        },
+        { label: 'Pindahkan folder', onPress: () => moveFolder(item) },
+        {
+          label: 'Hapus folder (harus kosong)',
+          danger: true,
+          onPress: () => {
+            setDialog(null);
+            Alert.alert('Hapus folder?', item.name, [
+              { text: 'Batal', style: 'cancel' },
+              {
+                text: 'Hapus',
+                style: 'destructive',
+                onPress: () => run('/v1/folders', { action: 'delete', id: item.id }),
+              },
+            ]);
+          },
+        },
+      ],
+    });
+
+  const hold = (item) => (item.type === 'folder' ? folderMenu(item) : toggle(item.id));
+  const selectAll = () =>
+    setSelected(new Set(data.filter((e) => e.type === 'media').map((e) => e.id)));
 
   const nextSort = () => setSort(SORTS[(SORTS.findIndex((x) => x.key === sort) + 1) % 3].key);
 
   const render = ({ item }) =>
     grid ? (
-      <Pressable onPress={() => open(item)} style={{ width: size, padding: 4 }}>
+      <Pressable
+        onPress={() => open(item)}
+        onLongPress={() => hold(item)}
+        style={{ width: size, padding: 4 }}
+      >
         <Thumb db={db} item={item} style={[s.tile, { height: size - 8 }]} />
+        {selected.has(item.id) && <Ionicons name="checkmark-circle" size={24} style={s.check} />}
         <Text numberOfLines={1} style={s.tileName}>
           {item.name}
         </Text>
       </Pressable>
     ) : (
-      <Pressable onPress={() => open(item)} style={s.row}>
+      <Pressable
+        onPress={() => open(item)}
+        onLongPress={() => hold(item)}
+        style={[s.row, selected.has(item.id) && s.picked]}
+      >
         <Thumb db={db} item={item} style={s.rowThumb} />
         <View style={s.fill}>
           <Text numberOfLines={1} style={s.text}>
@@ -104,17 +227,28 @@ export default function Browser({ onSettings }) {
 
   return (
     <View style={s.fill}>
-      <View style={s.bar}>
-        {!!folderId && (
-          <Icon name="arrow-back" onPress={() => setFolderId(folder?.parent_id || '')} />
-        )}
-        <Text numberOfLines={1} style={s.title}>
-          {folder?.name || 'File'}
-        </Text>
-        <Icon name={grid ? 'list' : 'grid'} onPress={() => setGrid(!grid)} />
-        <Icon name="refresh" onPress={refresh} />
-        <Icon name="settings-sharp" onPress={onSettings} />
-      </View>
+      {selecting ? (
+        <View style={s.bar}>
+          <Icon name="close" onPress={() => setSelected(new Set())} />
+          <Text style={s.title}>{selected.size} dipilih</Text>
+          <Icon name="checkmark-done" onPress={selectAll} />
+          <Icon name="arrow-redo" onPress={moveMedia} />
+        </View>
+      ) : (
+        <View style={s.bar}>
+          {!!folderId && (
+            <Icon name="arrow-back" onPress={() => setFolderId(folder?.parent_id || '')} />
+          )}
+          <Text numberOfLines={1} style={s.title}>
+            {folder?.name || 'File'}
+          </Text>
+          <Icon name="add-circle" onPress={newFolder} />
+          <Icon name={grid ? 'list' : 'grid'} onPress={() => setGrid(!grid)} />
+          <Icon name="refresh" onPress={refresh} />
+          <Icon name="settings-sharp" onPress={onSettings} />
+        </View>
+      )}
+      {working && <ActivityIndicator color={C.accent} />}
       <View style={s.tools}>
         <TextInput
           value={query}
@@ -133,6 +267,7 @@ export default function Browser({ onSettings }) {
         key={grid ? 'grid' : 'list'}
         numColumns={grid ? 3 : 1}
         data={data}
+        extraData={selected}
         keyExtractor={(item) => item.key}
         renderItem={render}
         contentContainerStyle={s.content}
@@ -141,6 +276,17 @@ export default function Browser({ onSettings }) {
           <Text style={s.empty}>{loading ? 'Memuat…' : query ? 'Tidak ditemukan' : 'Kosong'}</Text>
         }
       />
+      {dialog?.type === 'menu' && (
+        <Menu title={dialog.title} options={dialog.options} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.type === 'prompt' && (
+        <Prompt
+          title={dialog.title}
+          initial={dialog.initial}
+          onSubmit={dialog.onSubmit}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {preview && <Preview db={db} item={preview} onClose={() => setPreview(null)} />}
     </View>
   );
@@ -168,6 +314,8 @@ const s = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
   },
+  check: { position: 'absolute', top: 8, right: 8, color: C.accent },
+  picked: { backgroundColor: C.card, borderRadius: 8 },
   content: { paddingHorizontal: 8, paddingBottom: 24 },
   tile: { borderRadius: 8, overflow: 'hidden', backgroundColor: C.card },
   tileName: { color: C.dim, fontSize: 12, marginTop: 4 },

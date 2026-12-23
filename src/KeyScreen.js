@@ -8,11 +8,10 @@ import {
   TextInput,
 } from 'react-native';
 
+import { KEY_NAME } from './actions';
 import { checkKey } from './api';
 import { C } from './theme';
 import { Button, s } from './ui';
-
-const KEY_NAME = 'reeloff_admin_key';
 
 export default function KeyScreen({ onBack }) {
   const [saved, setSaved] = useState(undefined);

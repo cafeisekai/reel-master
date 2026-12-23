@@ -38,6 +38,7 @@ export async function fetchSyncPage(rev, id, fetchFn = fetch) {
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
   try {
     const res = await fetchFn(`${API}/v1/sync?rev=${rev}&id=${encodeURIComponent(id)}`, {
+      headers: { 'cache-control': 'no-cache' },
       signal: stop.signal,
     });
     if (!res.ok) throw new Error(`Server menjawab ${res.status}`);
