@@ -19,6 +19,7 @@ import { change } from './actions';
 import { entries, sizeText, SORTS, thumbUrl } from './catalog';
 import { Menu, Prompt } from './Dialogs';
 import { folderTree, mediaIn } from './folders';
+import LabelSheet from './LabelSheet';
 import Preview from './Preview';
 import { C } from './theme';
 import { useCatalog } from './useCatalog';
@@ -232,6 +233,7 @@ export default function Browser({ onSettings }) {
           <Icon name="close" onPress={() => setSelected(new Set())} />
           <Text style={s.title}>{selected.size} dipilih</Text>
           <Icon name="checkmark-done" onPress={selectAll} />
+          <Icon name="pricetag" onPress={() => setDialog({ type: 'label', ids: [...selected] })} />
           <Icon name="arrow-redo" onPress={moveMedia} />
         </View>
       ) : (
@@ -284,6 +286,14 @@ export default function Browser({ onSettings }) {
           title={dialog.title}
           initial={dialog.initial}
           onSubmit={dialog.onSubmit}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.type === 'label' && (
+        <LabelSheet
+          db={db}
+          ids={dialog.ids}
+          onSave={(changes) => run('/v1/label', { ids: dialog.ids, ...changes })}
           onClose={() => setDialog(null)}
         />
       )}
