@@ -32,3 +32,20 @@ export async function checkKey(key, fetchFn = fetch) {
   if (status === 401) return false;
   throw new Error(`Server menjawab ${status}`);
 }
+
+export async function fetchSyncPage(rev, id, fetchFn = fetch) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetchFn(`${API}/v1/sync?rev=${rev}&id=${encodeURIComponent(id)}`, {
+      signal: stop.signal,
+    });
+    if (!res.ok) throw new Error(`Server menjawab ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('Server terlalu lama menjawab');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
