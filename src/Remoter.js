@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import Accounts from './Accounts';
 import { KEY_NAME } from './actions';
 import { Prompt } from './Dialogs';
 import FormSheet from './FormSheet';
@@ -27,6 +28,7 @@ export default function Remoter({ onSettings }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [open, setOpen] = useState(null); // { id, action }
+  const [accounts, setAccounts] = useState(false);
   const [shown, setShown] = useState(null); // id job yang daftar file-nya terbuka
 
   useEffect(() => {
@@ -123,6 +125,7 @@ export default function Remoter({ onSettings }) {
         onPress={add}
         disabled={busy || !key || !parseLinks(links).length}
       />
+      <Button label="Akun IA" onPress={() => setAccounts(true)} disabled={!key} />
       {result && <Text style={{ color: result.color }}>{result.text}</Text>}
       {!!state && <Text style={s.dim}>{state}</Text>}
     </View>
@@ -184,6 +187,7 @@ export default function Remoter({ onSettings }) {
           );
         }}
       />
+      {accounts && <Accounts apiKey={key} onClose={() => setAccounts(false)} />}
       {open?.action === 'form' && (
         <FormSheet apiKey={key} id={open.id} onClose={() => setOpen(null)} />
       )}
