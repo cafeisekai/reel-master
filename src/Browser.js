@@ -133,6 +133,18 @@ export default function Browser({ onSettings }) {
     });
   };
 
+  const deleteMedia = () => {
+    const ids = [...selected];
+    Alert.alert(
+      `Hapus ${ids.length} media dari daftar?`,
+      'Media hilang dari ReelOFF dan tidak bisa dikembalikan dari aplikasi. File di Internet Archive tetap ada.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        { text: 'Hapus', style: 'destructive', onPress: () => run('/v1/delete', { ids }) },
+      ]
+    );
+  };
+
   const moveMedia = () => {
     const ids = [...selected];
     setDialog({
@@ -249,6 +261,7 @@ export default function Browser({ onSettings }) {
           <Icon name="pencil" onPress={renameMedia} />
           <Icon name="pricetag" onPress={() => setDialog({ type: 'label', ids: [...selected] })} />
           <Icon name="arrow-redo" onPress={moveMedia} />
+          <Icon name="trash" onPress={deleteMedia} />
         </View>
       ) : (
         <View style={s.bar}>
