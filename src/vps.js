@@ -91,6 +91,31 @@ export function describe(job) {
   const title = job.batch || job.src[0]?.split('?')[0].split('/').filter(Boolean).pop() || 'Job';
   const state = job.stage === 'selesai' ? 'Selesai' : `${stage} · ${STATUS[job.status] || job.status}`;
   const needsForm = job.stage === 'formulir' && job.status === 'menunggu';
-  const note = needsForm ? 'Menunggu formulir diisi' : job.note;
-  return { title: `#${job.id} ${title}`, state, note };
+  const needsPassword =
+    job.stage === 'ekstrak' && job.status === 'menunggu' && job.note.startsWith('Sandi arsip');
+  const action = needsForm ? 'form' : needsPassword ? 'password' : null;
+  const note = needsForm
+    ? 'Ketuk untuk mengisi formulir'
+    : needsPassword
+      ? 'Arsip bersandi. Ketuk untuk mengisi sandi'
+      : job.note;
+  return { title: `#${job.id} ${title}`, state, note, action };
+}
+
+export const LABEL_FIELDS = [
+  { type: 'country', label: 'Negara' },
+  { type: 'character', label: 'Pemeran' },
+  { type: 'actor', label: 'Kreator' },
+  { type: 'tag', label: 'Tag' },
+];
+
+/** Isian "a, b" per jenis menjadi daftar label. */
+export function labelsFrom(texts) {
+  return LABEL_FIELDS.flatMap(({ type }) =>
+    (texts[type] || '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .map((name) => ({ type, name }))
+  );
 }

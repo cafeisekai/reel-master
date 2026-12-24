@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { call, describe, parseLinks, watchJobs } from '../src/vps.js';
+import { call, describe, labelsFrom, parseLinks, watchJobs } from '../src/vps.js';
 
 test('satu link per baris tanpa kembar', () => {
   assert.deepEqual(parseLinks(' https://a/1 \n\nhttps://a/1\nyt:https://b/2'), ['https://a/1', 'yt:https://b/2']);
@@ -33,5 +33,11 @@ test('putus lalu sambung lagi, kunci salah berhenti', async () => {
 
 test('job formulir', () => {
   const d = describe({ id: 4, stage: 'formulir', status: 'menunggu', note: 'x', batch: null, src: ['https://a/b/set.rar?t=1'] });
-  assert.deepEqual(d, { title: '#4 set.rar', state: 'Formulir · menunggu', note: 'Menunggu formulir diisi' });
+  assert.deepEqual(d, { title: '#4 set.rar', state: 'Formulir · menunggu', note: 'Ketuk untuk mengisi formulir', action: 'form' });
+});
+
+test('sandi dan label', () => {
+  const d = describe({ id: 1, stage: 'ekstrak', status: 'menunggu', note: 'Sandi arsip diperlukan: x', src: ['https://a/b.rar'] });
+  assert.equal(d.action, 'password');
+  assert.deepEqual(labelsFrom({ tag: ' a, ,b ', actor: '' }), [{ type: 'tag', name: 'a' }, { type: 'tag', name: 'b' }]);
 });
