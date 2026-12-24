@@ -1,0 +1,96 @@
+// Pintu ke mesin VPS (lewat Cloudflare Tunnel). Hanya perintah dan progress, bukan video.
+export const VPS = 'https://vps.cafeisekai.stream';
+const TIMEOUT_MS = 90000;
+const RETRY_MS = 3000;
+
+export async function call(key, path, body, fetchFn = fetch, base = VPS) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetchFn(`${base}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        authorization: `Bearer ${key}`,
+        'content-type': 'application/json',
+        'cache-control': 'no-cache',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: stop.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(typeof data.detail === 'string' ? data.detail : `VPS menjawab ${res.status}`);
+    }
+    return data;
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('VPS terlalu lama menjawab');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Satu link per baris; baris kosong dan link kembar dibuang. */
+export function parseLinks(text) {
+  return [...new Set(text.split('\n').map((l) => l.trim()).filter(Boolean))];
+}
+
+/**
+ * Antrean langsung lewat WebSocket. Putus = sambung lagi sendiri, kecuali kunci ditolak.
+ * Mengembalikan fungsi untuk berhenti.
+ */
+export function watchJobs(key, onJobs, onState, Socket = WebSocket, base = VPS, retryMs = RETRY_MS) {
+  let socket;
+  let timer;
+  let stopped = false;
+  const open = () => {
+    socket = new Socket(`${base.replace(/^http/, 'ws')}/api/ws`);
+    socket.onopen = () => socket.send(JSON.stringify({ key }));
+    socket.onmessage = (e) => {
+      onState('');
+      onJobs(JSON.parse(e.data).jobs);
+    };
+    socket.onclose = (e) => {
+      if (stopped) return;
+      if (e.code === 4401) return onState('Kunci salah. Periksa di Pengaturan.');
+      onState('Sambungan ke VPS putus, mencoba lagi…');
+      timer = setTimeout(open, retryMs);
+    };
+  };
+  open();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    socket.close();
+  };
+}
+
+const STAGES = {
+  periksa: 'Periksa',
+  unduh: 'Unduh',
+  ekstrak: 'Ekstrak',
+  formulir: 'Formulir',
+  olah: 'Olah',
+  upload: 'Upload',
+  verifikasi: 'Verifikasi',
+  catat: 'Catat',
+  bersihkan: 'Bersihkan',
+  selesai: 'Selesai',
+};
+const STATUS = {
+  antre: 'antre',
+  jalan: 'berjalan',
+  menunggu: 'menunggu',
+  jeda: 'dijeda',
+  gagal: 'gagal',
+};
+
+/** Teks yang tampil untuk satu job. */
+export function describe(job) {
+  const stage = STAGES[job.stage] || job.stage;
+  const title = job.batch || job.src[0]?.split('?')[0].split('/').filter(Boolean).pop() || 'Job';
+  const state = job.stage === 'selesai' ? 'Selesai' : `${stage} · ${STATUS[job.status] || job.status}`;
+  const needsForm = job.stage === 'formulir' && job.status === 'menunggu';
+  const note = needsForm ? 'Menunggu formulir diisi' : job.note;
+  return { title: `#${job.id} ${title}`, state, note };
+}
