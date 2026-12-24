@@ -119,3 +119,34 @@ export function labelsFrom(texts) {
       .map((name) => ({ type, name }))
   );
 }
+
+/** Tombol yang berlaku untuk job ini (aturan sama dengan di VPS). */
+export function buttons(job) {
+  const { stage, status } = job;
+  if (stage === 'selesai') return [{ action: 'batal', label: 'Sembunyikan' }];
+  const out = [];
+  const waitingTimer = status === 'menunggu' && job.timer;
+  if (status === 'antre' || status === 'jalan' || waitingTimer) out.push({ action: 'jeda', label: 'Jeda' });
+  if (status === 'jeda') out.push({ action: 'lanjut', label: 'Lanjut' });
+  if (status === 'gagal' || (status === 'menunggu' && !describe(job).action)) {
+    out.push({ action: 'ulang', label: 'Ulangi' });
+  }
+  out.push({ action: 'batal', label: 'Batal' });
+  return out;
+}
+
+/** Angka 0..1 untuk bar progress; null kalau tahap ini tidak punya angka. */
+export function progress(job) {
+  if (job.stage === 'unduh') {
+    const m = /(\d+)%/.exec(job.note);
+    return m ? Number(m[1]) / 100 : null;
+  }
+  const total = job.files?.length;
+  if (!total) return null;
+  if (job.stage === 'olah') {
+    const done = job.files.filter((f) => f.state !== 'menunggu').length;
+    const m = /file \d+\/\d+\s+(\d+)%/.exec(job.note);
+    return Math.min(1, (done + (m ? Number(m[1]) / 100 : 0)) / total);
+  }
+  return job.files.filter((f) => f.state !== 'siap').length / total;
+}

@@ -16,7 +16,7 @@ import { Prompt } from './Dialogs';
 import FormSheet from './FormSheet';
 import { C } from './theme';
 import { Button, s as ui } from './ui';
-import { call, describe, parseLinks, watchJobs } from './vps';
+import { buttons, call, describe, parseLinks, progress, watchJobs } from './vps';
 
 export default function Remoter({ onSettings }) {
   const [key, setKey] = useState(undefined);
@@ -27,6 +27,7 @@ export default function Remoter({ onSettings }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [open, setOpen] = useState(null); // { id, action }
+  const [shown, setShown] = useState(null); // id job yang daftar file-nya terbuka
 
   useEffect(() => {
     SecureStore.getItemAsync(KEY_NAME)
@@ -52,6 +53,29 @@ export default function Remoter({ onSettings }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const send = async (id, action) => {
+    try {
+      await call(key, `/api/jobs/${id}/${action}`, {});
+    } catch (e) {
+      Alert.alert('Gagal', e?.message || String(e));
+    }
+  };
+
+  const press = (job, action) => {
+    if (action !== 'batal') return send(job.id, action);
+    const done = job.stage === 'selesai';
+    return Alert.alert(
+      done ? `Sembunyikan job #${job.id}?` : `Batalkan job #${job.id}?`,
+      done
+        ? 'Hanya hilang dari daftar. File yang sudah terupload tetap ada.'
+        : 'File kerja di VPS dibuang. File yang sudah terupload tidak ikut terhapus.',
+      [
+        { text: 'Tidak', style: 'cancel' },
+        { text: 'Ya', style: 'destructive', onPress: () => send(job.id, action) },
+      ]
+    );
   };
 
   const sendPassword = async (password) => {
@@ -116,16 +140,46 @@ export default function Remoter({ onSettings }) {
         contentContainerStyle={s.content}
         renderItem={({ item }) => {
           const d = describe(item);
+          const part = progress(item);
+          const files = item.files || [];
           return (
             <Pressable
-              onPress={() => d.action && setOpen({ id: item.id, action: d.action })}
+              onPress={() =>
+                d.action
+                  ? setOpen({ id: item.id, action: d.action })
+                  : setShown(shown === item.id ? null : item.id)
+              }
               style={[s.card, d.action && s.todo]}
             >
               <Text numberOfLines={1} style={s.text}>
                 {d.title}
               </Text>
               <Text style={[s.dim, item.status === 'gagal' && { color: C.danger }]}>{d.state}</Text>
+              {part !== null && (
+                <View style={s.track}>
+                  <View style={[s.bar, { width: `${Math.round(part * 100)}%` }]} />
+                </View>
+              )}
               {!!d.note && <Text style={s.dim}>{d.note}</Text>}
+              {!!files.length && (
+                <Text style={s.more}>
+                  {shown === item.id ? 'Tutup daftar file' : `Lihat ${files.length} file`}
+                </Text>
+              )}
+              {shown === item.id &&
+                files.map((f) => (
+                  <Text key={f.name} numberOfLines={1} style={s.dim}>
+                    {f.state === 'terupload' ? '✓' : f.state === 'siap' ? '●' : f.state === 'dilewati' ? '✕' : '○'}{' '}
+                    {f.name} — {f.state}
+                  </Text>
+                ))}
+              <View style={s.row}>
+                {buttons(item).map((x) => (
+                  <Pressable key={x.action} onPress={() => press(item, x.action)} style={s.act} hitSlop={6}>
+                    <Text style={[s.actText, x.action === 'batal' && { color: C.danger }]}>{x.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </Pressable>
           );
         }}
@@ -148,6 +202,12 @@ const s = StyleSheet.create({
   links: { minHeight: 96, textAlignVertical: 'top' },
   card: { backgroundColor: C.card, borderRadius: 8, padding: 12, gap: 4 },
   todo: { borderWidth: 1, borderColor: C.accent },
+  track: { height: 6, borderRadius: 3, backgroundColor: C.dim, overflow: 'hidden' },
+  bar: { height: 6, backgroundColor: C.accent },
+  more: { color: C.accent, fontSize: 12 },
+  row: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  act: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 6, borderWidth: 1, borderColor: C.dim },
+  actText: { color: C.text, fontSize: 13, fontWeight: '600' },
   text: { color: C.text, fontWeight: '600' },
   dim: { color: C.dim, fontSize: 12 },
   empty: { color: C.dim, textAlign: 'center', marginTop: 32 },
