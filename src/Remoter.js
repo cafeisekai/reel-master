@@ -12,13 +12,13 @@ import {
 } from 'react-native';
 
 import Accounts from './Accounts';
-import { KEY_NAME } from './actions';
+import { KEY_NAME, VPS_NAME } from './actions';
 import { Prompt } from './Dialogs';
 import FormSheet from './FormSheet';
 import Sources from './Sources';
 import { C } from './theme';
 import { Button, s as ui } from './ui';
-import { buttons, call, describe, parseLinks, progress, watchJobs } from './vps';
+import { buttons, call, describe, parseLinks, progress, setBase, watchJobs } from './vps';
 
 export default function Remoter({ onSettings }) {
   const [key, setKey] = useState(undefined);
@@ -34,7 +34,10 @@ export default function Remoter({ onSettings }) {
   const [shown, setShown] = useState(null); // id job yang daftar file-nya terbuka
 
   useEffect(() => {
-    SecureStore.getItemAsync(KEY_NAME)
+    SecureStore.getItemAsync(VPS_NAME)
+      .then(setBase)
+      .catch(() => {})
+      .then(() => SecureStore.getItemAsync(KEY_NAME))
       .then(setKey)
       .catch(() => setKey(null));
   }, []);

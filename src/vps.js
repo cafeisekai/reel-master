@@ -2,8 +2,21 @@
 export const VPS = 'https://vps.cafeisekai.stream';
 const TIMEOUT_MS = 90000;
 const RETRY_MS = 3000;
+let current = VPS;
 
-export async function call(key, path, body, fetchFn = fetch, base = VPS) {
+/** Alamat VPS dari Pengaturan. Hanya https, karena kunci Admin dikirim ke sana. Kosong = bawaan. */
+export function cleanBase(text) {
+  const url = (text || '').trim().replace(/\/+$/, '');
+  if (!url) return VPS;
+  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(url)) throw new Error('Alamat harus seperti https://vps.contoh.com');
+  return url;
+}
+
+export function setBase(text) {
+  current = cleanBase(text);
+}
+
+export async function call(key, path, body, fetchFn = fetch, base = current) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
   try {
@@ -39,7 +52,7 @@ export function parseLinks(text) {
  * Antrean langsung lewat WebSocket. Putus = sambung lagi sendiri, kecuali kunci ditolak.
  * Mengembalikan fungsi untuk berhenti.
  */
-export function watchJobs(key, onJobs, onState, Socket = WebSocket, base = VPS, retryMs = RETRY_MS) {
+export function watchJobs(key, onJobs, onState, Socket = WebSocket, base = current, retryMs = RETRY_MS) {
   let socket;
   let timer;
   let stopped = false;

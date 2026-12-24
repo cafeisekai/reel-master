@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buttons, call, describe, labelsFrom, parseLinks, progress, watchJobs } from '../src/vps.js';
+import { buttons, call, cleanBase, describe, labelsFrom, parseLinks, progress, VPS, watchJobs } from '../src/vps.js';
 
 test('satu link per baris tanpa kembar', () => {
   assert.deepEqual(parseLinks(' https://a/1 \n\nhttps://a/1\nyt:https://b/2'), ['https://a/1', 'yt:https://b/2']);
@@ -58,4 +58,11 @@ test('bar progress', () => {
   const files = [{ state: 'siap' }, { state: 'menunggu' }];
   assert.equal(progress({ stage: 'olah', note: 'file 2/2  50%  30.0 fps', files }), 0.75);
   assert.equal(progress({ stage: 'upload', note: '', files: [{ state: 'terupload' }, { state: 'siap' }] }), 0.5);
+});
+
+test('alamat VPS hanya https', () => {
+  assert.equal(cleanBase(''), VPS);
+  assert.equal(cleanBase(' https://a.example.com/ '), 'https://a.example.com');
+  assert.throws(() => cleanBase('http://a.example.com'));
+  assert.throws(() => cleanBase('https://a@jahat.test'));
 });
