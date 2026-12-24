@@ -4,6 +4,7 @@ import { post } from './api';
 import { errorText } from './folders';
 
 export const KEY_NAME = 'reeloff_admin_key';
+export const VPS_NAME = 'reeloff_vps_url';
 
 /** Mengirim perubahan ke server. Gagal = lempar pesan yang bisa dibaca. */
 export async function change(path, body) {
