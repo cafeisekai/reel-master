@@ -6,6 +6,7 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import Browser from './src/Browser';
+import { isHeld } from './src/keepOpen';
 import KeyScreen from './src/KeyScreen';
 import { Lock } from './src/Lock';
 import Remoter from './src/Remoter';
@@ -23,10 +24,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fontsLoaded] = useFonts(Ionicons.font);
 
-  // Keluar dari aplikasi = terkunci lagi.
+  // Keluar dari aplikasi = terkunci lagi, kecuali sedang membuka pemilih gambar.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') setOpen(false);
+      if (state === 'background' && !isHeld()) setOpen(false);
     });
     return () => sub.remove();
   }, []);
@@ -34,6 +35,7 @@ export default function App() {
   const onOpen = useCallback(() => setOpen(true), []);
   const back = useCallback(() => setSettingsOpen(false), []);
   const settings = useCallback(() => setSettingsOpen(true), []);
+  const lock = useCallback(() => setOpen(false), []);
 
   if (!fontsLoaded) return null;
 
@@ -43,7 +45,11 @@ export default function App() {
     body = (
       <>
         <View style={t.fill}>
-          {tab === 'files' ? <Browser onSettings={settings} /> : <Remoter onSettings={settings} />}
+          {tab === 'files' ? (
+            <Browser onSettings={settings} onLock={lock} />
+          ) : (
+            <Remoter onSettings={settings} />
+          )}
         </View>
         <View style={t.tabs}>
           {TABS.map((x) => {

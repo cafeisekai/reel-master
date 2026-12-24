@@ -17,6 +17,7 @@ import {
 
 import { change } from './actions';
 import { entries, sizeText, SORTS, thumbUrl } from './catalog';
+import Creators from './Creators';
 import { Menu, Prompt } from './Dialogs';
 import { folderTree, mediaIn } from './folders';
 import LabelSheet from './LabelSheet';
@@ -51,7 +52,7 @@ function Thumb({ db, item, style }) {
   );
 }
 
-export default function Browser({ onSettings }) {
+export default function Browser({ onSettings, onLock }) {
   const { db, loading, error, refresh } = useCatalog();
   const [folderId, setFolderId] = useState('');
   const [query, setQuery] = useState('');
@@ -61,6 +62,7 @@ export default function Browser({ onSettings }) {
   const [selected, setSelected] = useState(() => new Set());
   const [dialog, setDialog] = useState(null);
   const [working, setWorking] = useState(false);
+  const [creators, setCreators] = useState(false);
   const selecting = selected.size > 0;
   const { width } = useWindowDimensions();
   const size = Math.floor((width - 16) / 3);
@@ -271,6 +273,7 @@ export default function Browser({ onSettings }) {
           <Text numberOfLines={1} style={s.title}>
             {folder?.name || 'File'}
           </Text>
+          <Icon name="people" onPress={() => setCreators(true)} />
           <Icon name="add-circle" onPress={newFolder} />
           <Icon name={grid ? 'list' : 'grid'} onPress={() => setGrid(!grid)} />
           <Icon name="refresh" onPress={refresh} />
@@ -333,6 +336,16 @@ export default function Browser({ onSettings }) {
         />
       )}
       {preview && <Preview db={db} item={preview} onClose={() => setPreview(null)} />}
+      {creators && (
+        <Creators
+          db={db}
+          loading={loading}
+          error={error}
+          refresh={refresh}
+          onLock={onLock}
+          onClose={() => setCreators(false)}
+        />
+      )}
     </View>
   );
 }

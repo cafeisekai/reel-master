@@ -2,6 +2,9 @@
 export const API = 'https://api.cafeisekai.stream';
 const TIMEOUT_MS = 30000;
 
+// Hash berubah tiap foto diganti, jadi alamat ini boleh disimpan cache selamanya.
+export const avatarUrl = (id, hash) => `${API}/v1/avatar/${id}/${hash}`;
+
 export async function post(key, path, body, fetchFn = fetch) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
