@@ -15,6 +15,7 @@ import Accounts from './Accounts';
 import { KEY_NAME } from './actions';
 import { Prompt } from './Dialogs';
 import FormSheet from './FormSheet';
+import Sources from './Sources';
 import { C } from './theme';
 import { Button, s as ui } from './ui';
 import { buttons, call, describe, parseLinks, progress, watchJobs } from './vps';
@@ -29,6 +30,7 @@ export default function Remoter({ onSettings }) {
   const [result, setResult] = useState(null);
   const [open, setOpen] = useState(null); // { id, action }
   const [accounts, setAccounts] = useState(false);
+  const [sources, setSources] = useState(false);
   const [shown, setShown] = useState(null); // id job yang daftar file-nya terbuka
 
   useEffect(() => {
@@ -126,6 +128,7 @@ export default function Remoter({ onSettings }) {
         disabled={busy || !key || !parseLinks(links).length}
       />
       <Button label="Akun IA" onPress={() => setAccounts(true)} disabled={!key} />
+      <Button label="Config sumber" onPress={() => setSources(true)} disabled={!key} />
       {result && <Text style={{ color: result.color }}>{result.text}</Text>}
       {!!state && <Text style={s.dim}>{state}</Text>}
     </View>
@@ -188,6 +191,7 @@ export default function Remoter({ onSettings }) {
         }}
       />
       {accounts && <Accounts apiKey={key} onClose={() => setAccounts(false)} />}
+      {sources && <Sources apiKey={key} onClose={() => setSources(false)} />}
       {open?.action === 'form' && (
         <FormSheet apiKey={key} id={open.id} onClose={() => setOpen(null)} />
       )}
