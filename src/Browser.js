@@ -21,6 +21,7 @@ import { Menu, Prompt } from './Dialogs';
 import { folderTree, mediaIn } from './folders';
 import LabelSheet from './LabelSheet';
 import Preview from './Preview';
+import RenameSheet from './RenameSheet';
 import { C } from './theme';
 import { useCatalog } from './useCatalog';
 
@@ -119,6 +120,18 @@ export default function Browser({ onSettings }) {
       onSubmit: (name) =>
         run('/v1/folders', { action: 'create', name, parent_id: folderId }),
     });
+
+  // Satu media: ubah namanya saja. Banyak: judul + nomor urut jadi playlist.
+  const renameMedia = () => {
+    const ids = [...selected];
+    if (ids.length > 1) return setDialog({ type: 'rename', ids });
+    setDialog({
+      type: 'prompt',
+      title: 'Ganti nama',
+      initial: db.media[ids[0]]?.name,
+      onSubmit: (name) => run('/v1/rename', { items: [{ id: ids[0], name }] }),
+    });
+  };
 
   const moveMedia = () => {
     const ids = [...selected];
@@ -233,6 +246,7 @@ export default function Browser({ onSettings }) {
           <Icon name="close" onPress={() => setSelected(new Set())} />
           <Text style={s.title}>{selected.size} dipilih</Text>
           <Icon name="checkmark-done" onPress={selectAll} />
+          <Icon name="pencil" onPress={renameMedia} />
           <Icon name="pricetag" onPress={() => setDialog({ type: 'label', ids: [...selected] })} />
           <Icon name="arrow-redo" onPress={moveMedia} />
         </View>
@@ -294,6 +308,14 @@ export default function Browser({ onSettings }) {
           db={db}
           ids={dialog.ids}
           onSave={(changes) => run('/v1/label', { ids: dialog.ids, ...changes })}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.type === 'rename' && (
+        <RenameSheet
+          db={db}
+          ids={dialog.ids}
+          onSave={(playlist) => run('/v1/rename', { ids: dialog.ids, playlist })}
           onClose={() => setDialog(null)}
         />
       )}
