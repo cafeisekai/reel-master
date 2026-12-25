@@ -8,5 +8,6 @@ object Catatan {
         "Keluarkan media dari playlist tanpa mengubah namanya",
         "Media yang termasuk playlist ditandai dengan judul dan nomor part",
         "Ganti nama massal memberi tahu hasilnya: album atau Daftar Putar",
+        "Remoter menampilkan persen, kecepatan, dan sisa waktu saat mengunggah file besar",
     )
 }

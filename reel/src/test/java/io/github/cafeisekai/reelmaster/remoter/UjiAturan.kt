@@ -47,6 +47,12 @@ class UjiAturan {
         assertEquals(0.75f, kemajuan(olah))
         assertEquals("30,0 fps", lajuCatatan(olah))
         assertEquals(0.5f, kemajuan(Job(1, "upload", "jalan", files = listOf(BerkasJob("a", "terupload"), BerkasJob("b", "siap")))))
+        val satu = listOf(BerkasJob("a", "siap"))
+        val kirim = Job(1, "upload", "jalan", "upload 1/1: 001.mp4  71%  667/946 MB  1.3 MB/s  sisa 4 menit", files = satu)
+        assertEquals(0.71f, kemajuan(kirim))
+        assertEquals("1,3 MB/s", lajuCatatan(kirim))
+        assertEquals(0.34f, kemajuan(kirim.copy(status = "menunggu", note = "Antrean IA penuh, dicoba lagi 1 menit (terkirim 34%)")))
+        assertEquals(0f, kemajuan(kirim.copy(note = "upload 1/1: 001.mp4"))) // mesin lama atau file kecil
     }
 
     @Test

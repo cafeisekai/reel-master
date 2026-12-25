@@ -129,6 +129,7 @@ Kiriman yang tidak selesai dalam 24 jam dihapus.
 Job di `/api/jobs` dan `/api/ws` mendapat isian tambahan `"opsi":{"alat":"otomatis","preset":"Nama preset atau null","hardsub":null}`.
 
 ## Catatan dari server yang sudah jadi
+- Tahap `upload`: `note` berbentuk `upload 1/1: 001.mp4  71%  667/946 MB  1.3 MB/s  sisa 4 menit` untuk file besar (dikirim per potongan). Saat antrean IA penuh, `note` diakhiri `(terkirim 34%)` bila sebagian sudah masuk. File kecil tetap tanpa persen.
 - Job dari HP punya `src` = `["unggah:<id>"]`; tampilkan sebagai "Kiriman dari HP". Bila folder kerjanya dibersihkan, berkasnya hilang permanen dan job itu harus dikirim ulang dari HP.
 - `/api/ruang`: `job` null untuk folder tanpa job atau kiriman yang belum selesai.
 - OneDrive punya isian tambahan `drive_id` dan `drive_type` (tidak wajib).

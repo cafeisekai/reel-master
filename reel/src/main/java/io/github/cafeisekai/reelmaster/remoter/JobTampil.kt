@@ -98,6 +98,8 @@ fun tombolJob(job: Job): List<Tombol> {
 private val PERSEN = Regex("(\\d+)%")
 private val PERSEN_OLAH = Regex("file \\d+/\\d+\\s+(\\d+)%")
 
+private val PERSEN_UPLOAD = Regex("upload \\d+/\\d+: .*?(\\d+)%|\\(terkirim (\\d+)%\\)")
+
 /** Angka 0..1 untuk bar; null kalau tahap ini tidak punya angka. */
 fun kemajuan(job: Job): Float? {
     if (job.stage == "unduh") return PERSEN.find(job.note)?.let { it.groupValues[1].toInt() / 100f }
@@ -108,7 +110,10 @@ fun kemajuan(job: Job): Float? {
         val bagian = PERSEN_OLAH.find(job.note)?.let { it.groupValues[1].toInt() / 100f } ?: 0f
         return minOf(1f, (selesai + bagian) / total)
     }
-    return job.files.count { it.keadaan != "siap" }.toFloat() / total
+    val terkirim = job.files.count { it.keadaan != "siap" }
+    // Mesin lama tidak menulis persen file yang sedang dikirim: bar hanya menghitung file yang selesai.
+    val bagian = if (job.stage != "upload") null else PERSEN_UPLOAD.find(job.note)?.let { m -> m.groupValues.drop(1).first { it.isNotEmpty() }.toInt() / 100f }
+    return minOf(1f, (terkirim + (bagian ?: 0f)) / total)
 }
 
 private val LAJU_TEKS = Regex("(\\d+(?:[.,]\\d+)?)\\s*(fps|[KMG]i?B/s)")
