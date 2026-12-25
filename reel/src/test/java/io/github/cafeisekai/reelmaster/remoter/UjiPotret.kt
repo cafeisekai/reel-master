@@ -154,7 +154,7 @@ class UjiPotret : ServerUji() {
         jawab = { m ->
             when {
                 m.jalur == "/api/jobs/14/form" -> balas(
-                    """{"batch":"koleksi-pantai","files":[{"path":"Koleksi/pantai pagi.mkv","kind":"video","subs":["ind (ass)","eng (srt)"]},{"path":"Koleksi/sampul.jpg","kind":"image","subs":[]}]}""",
+                    """{"batch":"koleksi-pantai","kecepatan":{"pilihan":[8,10],"preset":{"2D":8,"3D":8,"Real":8},"detik":{"2D":{"8":14700,"10":10890}},"terukur":{"2D":true},"saran_di_atas":10800},"files":[{"path":"Koleksi/pantai pagi.mkv","kind":"video","subs":["ind (ass)","eng (srt)"]},{"path":"Koleksi/sampul.jpg","kind":"image","subs":[]}]}""",
                 )
                 m.jalur == "/api/batch/koleksi-pantai" -> balas("""{"ok":true,"error":null}""")
                 m.jalur == "/api/jobs/14/names" -> balas(
@@ -176,6 +176,9 @@ class UjiPotret : ServerUji() {
         potret("remoter-formulir-atas")
         val daftar = { layar.onAllNodes(hasScrollToNodeAction()).onFirst() }
         layar.onNodeWithText("2D").performClick()
+        ada("Perkiraan encode 4 jam 5 menit.")
+        ada("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, hasilnya nyaris sama.")
+        potret("remoter-formulir-kecepatan")
         daftar().performScrollToNode(hasText("Lihat contoh frame"))
         layar.onNodeWithText("Lihat contoh frame").performClick()
         ada("Font tidak ada")

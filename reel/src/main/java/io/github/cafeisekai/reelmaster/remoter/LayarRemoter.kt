@@ -230,7 +230,7 @@ private fun LayarDaftar(antrean: Antrean) {
         }
     }
 
-    val kelompokJob = antrean.jobs.orEmpty().groupBy(::kelompok)
+    val kelompokJob = kelompokkan(antrean.jobs.orEmpty())
     // Urutan baris harus sama dengan isi LazyColumn di bawah, untuk menggulir ke job tertentu.
     val kunciBaris = buildList {
         if (kiriman.isNotEmpty()) {

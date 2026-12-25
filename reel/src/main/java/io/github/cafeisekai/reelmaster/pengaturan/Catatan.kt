@@ -9,5 +9,8 @@ object Catatan {
         "Media yang termasuk playlist ditandai dengan judul dan nomor part",
         "Ganti nama massal memberi tahu hasilnya: album atau Daftar Putar",
         "Remoter menampilkan persen, kecepatan, dan sisa waktu saat mengunggah file besar",
+        "Remoter dibagi dua bagian, Encode dan Upload ke IA, karena VPS kini mengerjakan keduanya bersamaan",
+        "Formulir unggah: pilih kecepatan encode 8 atau 10, lengkap dengan perkiraan lamanya",
+        "Pengaturan jumlah file yang diunggah bersamaan, 1 sampai 4",
     )
 }

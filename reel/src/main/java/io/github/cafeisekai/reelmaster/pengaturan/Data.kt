@@ -139,6 +139,12 @@ data class Profil(val dim: String, val crf: String, val mbr: String) {
     }
 }
 
+data class Jalur(val upload: Int, val maks: Int, val titip: String) {
+    companion object {
+        fun baca(o: JSONObject) = Jalur(o.getInt("upload"), o.optInt("maks", 4), o.optString("titip"))
+    }
+}
+
 // ---------- preset FFmpeg ----------
 
 val BATAS_CRF = 20..50

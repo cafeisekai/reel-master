@@ -108,6 +108,10 @@ Batas: `crf` 20–50, `mbr` 1000–12000, `kecepatan` 6–12, `tinggi` 480/720/1
 
 ### Formulir job
 - `GET /api/jobs/{id}/form` memuat `"playlist":true` bila mesin mengenal isian playlist. Tidak ada = mesin lama; aplikasi mematikan sakelarnya.
+- `GET /api/jobs/{id}/form` memuat `"kecepatan"` bila ada video dan mesin mengenalnya: `{"pilihan":[8,10],"preset":{"2D":8,...},"detik":{"2D":{"8":14700,"10":10890},...},"terukur":{"2D":true,...},"saran_di_atas":10800}`. `detik` = perkiraan lama encode semua video.
+- `POST /api/jobs/{id}/form` menerima `"kecepatan":8|10` (opsional, tanpa isian = ikut preset).
+- `GET /api/jalur` → `{"upload":2,"maks":4,"titip":"pikpak:reel-titipan"}`; `POST` dengan `upload` dan/atau `titip` (`""` = tidak menitip, `null` = remote PikPak yang ada). Tidak ada = mesin lama.
+- Catatan job saat beberapa file diunggah bersamaan: `upload 3+4/12: 003.mp4 + 004.mp4  45%  400/900 MB  2.1 MB/s  sisa 4 menit`.
 - `POST /api/jobs/{id}/form` menerima `"playlist":true|false` (opsional, tanpa isian = `false`). Berlaku bila `base` terisi dan file lebih dari satu.
 - `series_id` dibuat mesin sekali saat formulir disimpan dan ikut di isi formulir job, jadi kiriman per 150 dan percobaan ulang memakai ID yang sama. `part_no` = urutan file di pratinjau nama; file rusak yang dilewati meninggalkan nomor kosong.
 

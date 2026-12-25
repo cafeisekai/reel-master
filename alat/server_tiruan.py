@@ -74,7 +74,8 @@ VPS = {
     "/api/ytdlp": lambda: {"versi": "2026.12.01", "tinggi_maks": 1080, "format": "mp4", "potongan": 4, "kuki": ["contoh.com"]},
     "/api/presets": lambda: {"sibuk": True, "presets": PRESET},
     "/api/fonts": lambda: {"fonts": [{"nama": "Noto Sans", "berkas": None}, {"nama": "DejaVu Sans", "berkas": None}]},
-    "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "files": [{"path": "video/01.mkv", "kind": "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"]}, {"path": "sampul.jpg", "kind": "image", "subs": []}]},
+    "/api/jalur": lambda: {"upload": 2, "maks": 4, "titip": "pikpak:reel-titipan"},
+    "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {d: {"8": 14700, "10": 10890} for d in ("2D", "3D", "Real")}, "terukur": {"2D": True, "3D": False, "Real": True}, "saran_di_atas": 10800}, "files": [{"path": "video/01.mkv", "kind": "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"]}, {"path": "sampul.jpg", "kind": "image", "subs": []}]},
 }
 
 
