@@ -106,7 +106,7 @@
     <string name="browser_storage_volumes">Volume penyimpanan</string>
     <string name="browser_no_volumes">Volume tidak ditemukan</string>
     <string name="browser_system">Sistem</string>
-    <string name="browser_internal_storage">Penyimpanan internal</string>
+    <string name="browser_internal_storage">Penyimpanan HP</string>
     <string name="browser_password_required">Sandi diperlukan</string>
     <string name="browser_wrong_password">Sandi salah</string>
     <string name="browser_verification_failed">Verifikasi gagal</string>

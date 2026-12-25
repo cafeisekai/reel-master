@@ -460,6 +460,9 @@ fun BrowserScreen(
                                     showMenuButton = showMenuButton,
                                     onOpenDrawer = onOpenDrawer,
                                     onOpenVolumes = onOpenDrawer,
+                                    judul = volumes.firstOrNull { it.root.absolutePath == state.currentDir.absolutePath }
+                                        ?.let { if (it.isPrimary) stringResource(R.string.browser_internal_storage) else it.label }
+                                        ?: state.currentDir.name.ifEmpty { "/" },
                                     filterAktif = state.typeFilter != TypeFilter.ALL,
                                     showUndoRedo = showUndoRedoPill,
                                     canUndo = state.canUndo,

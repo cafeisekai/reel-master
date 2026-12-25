@@ -72,6 +72,7 @@ internal fun BrowserTopBar(
     onOpenDrawer: () -> Unit,
     onOpenVolumes: () -> Unit = {},
     filterAktif: Boolean = false,
+    judul: String = current.name.ifEmpty { "/" },
     showUndoRedo: Boolean = false,
     canUndo: Boolean = false,
     canRedo: Boolean = false,
@@ -98,7 +99,7 @@ internal fun BrowserTopBar(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = current.name.ifEmpty { "/" },
+                        text = judul,
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

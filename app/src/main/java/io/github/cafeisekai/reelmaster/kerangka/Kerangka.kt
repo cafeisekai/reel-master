@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -28,6 +27,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,11 +159,14 @@ private fun BilahBawah() {
                 onClick = { kemudi.ke(t.tab) },
                 modifier = if (titik) Modifier.semantics { stateDescription = "Ada job yang menunggu kamu" } else Modifier,
                 icon = {
-                    // Termux di tengah sedikit lebih menonjol.
-                    if (t.tab == Tab.TERMUX && !terpilih) Box(
-                        Modifier.size(width = 56.dp, height = 32.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { Ikon(t.ikon, null, warna = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    // Termux di tengah sedikit lebih menonjol. Digambar di luar batas ikon supaya labelnya tetap sejajar.
+                    if (t.tab == Tab.TERMUX && !terpilih) {
+                        val pil = MaterialTheme.colorScheme.primaryContainer
+                        Ikon(t.ikon, null, Modifier.size(24.dp).drawBehind {
+                            val besar = Size(56.dp.toPx(), 32.dp.toPx())
+                            drawRoundRect(pil, Offset(center.x - besar.width / 2, center.y - besar.height / 2), besar, CornerRadius(besar.height / 2))
+                        }, MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                     else Box {
                         Ikon(t.ikon, null)
                         if (titik) Titik(Modifier.align(Alignment.TopEnd).padding(start = 2.dp), MaterialTheme.colorScheme.error)

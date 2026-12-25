@@ -431,7 +431,7 @@ private fun kirimRunCommand() {
     if (!bolehMenjalankan(konteks)) return
     val niat = Intent("com.termux.RUN_COMMAND")
         .setComponent(ComponentName(PAKET_TERMUX, "com.termux.app.RunCommandService"))
-        .putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/home/.reelmaster/nyalakan")
+        .putExtra("com.termux.RUN_COMMAND_PATH", "$RUMAH_TERMUX/.reelmaster/nyalakan")
         .putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
     runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) konteks.startForegroundService(niat) else konteks.startService(niat)
