@@ -107,6 +107,7 @@ android {
         jniLibs {
             useLegacyPackaging = false
         }
+        resources.excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES")
     }
     ndkVersion = "28.2.13676358"
     lint {
