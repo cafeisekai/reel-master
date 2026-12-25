@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.cafeisekai.reelmaster.R
 import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.jaringan.GalatServer
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import io.github.cafeisekai.reelmaster.pengaturan.Halaman
 import io.github.cafeisekai.reelmaster.ui.DialogTeks
@@ -93,6 +94,9 @@ internal object KeadaanRemoter {
     var batalJob by mutableStateOf<Job?>(null)
     var batalKirim by mutableStateOf<Kiriman?>(null)
 
+    /** Job selesai yang akan disembunyikan sekaligus, dicatat saat dialog dibuka: yang selesai sesudahnya tidak ikut. */
+    var sembunyi by mutableStateOf<List<Int>>(emptyList())
+
     /** Job yang perlu digulirkan ke layar. */
     var sorot by mutableStateOf<Int?>(null)
     var pesan = SnackbarHostState()
@@ -112,6 +116,25 @@ internal object KeadaanRemoter {
             } catch (e: IOException) {
                 beriTahu(e.pesanPemakai())
             }
+        }
+    }
+
+    /** Sembunyikan satu per satu, jadi mesin versi lama pun bisa. Satu yang gagal tidak menghentikan sisanya. */
+    fun sembunyikan(ids: List<Int>) {
+        Reel.lingkup.launch {
+            var gagal = 0
+            var sebab = ""
+            for (id in ids) {
+                try {
+                    Reel.jaringan.vps("/api/jobs/$id/batal", JSONObject())
+                } catch (e: GalatServer) {
+                    if (e.kode != 404) { gagal++; sebab = e.pesanPemakai() } // 404 = sudah tidak ada di daftar
+                } catch (e: IOException) {
+                    gagal++
+                    sebab = e.pesanPemakai()
+                }
+            }
+            beriTahu(if (gagal == 0) "${ids.size} job selesai disembunyikan" else "$gagal dari ${ids.size} job belum disembunyikan. $sebab")
         }
     }
 
@@ -138,6 +161,7 @@ internal object KeadaanRemoter {
         sandiUntuk = null
         batalJob = null
         batalKirim = null
+        sembunyi = emptyList()
         sorot = null
         pesan = SnackbarHostState()
     }
@@ -279,6 +303,11 @@ private fun LayarDaftar(antrean: Antrean) {
             Box {
                 TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu Remoter") { menuLain = true }
                 DropdownMenu(menuLain, { menuLain = false }) {
+                    val selesai = kelompokJob[Kelompok.SELESAI].orEmpty().map { it.id }
+                    DropdownMenuItem(
+                        { Text("Sembunyikan semua yang selesai" + if (selesai.isEmpty()) "" else " (${selesai.size})") },
+                        { menuLain = false; KeadaanRemoter.sembunyi = selesai }, enabled = siap && selesai.isNotEmpty(),
+                    )
                     DropdownMenuItem({ Text("Akun Internet Archive") }, { menuLain = false; Reel.kemudi.bukaPengaturan(Halaman.AKUN_IA) })
                     DropdownMenuItem({ Text("Konfigurasi Remoter") }, { menuLain = false; Reel.kemudi.bukaPengaturan(Halaman.REMOTER) })
                 }
@@ -365,6 +394,15 @@ private fun LayarDaftar(antrean: Antrean) {
         ) {
             KeadaanRemoter.batalJob = null
             KeadaanRemoter.perintah("/api/jobs/${job.id}/batal")
+        }
+    }
+    KeadaanRemoter.sembunyi.takeIf { it.isNotEmpty() }?.let { ids ->
+        DialogYakin(
+            "Sembunyikan ${ids.size} job selesai?", "Hanya hilang dari daftar. File yang sudah terupload tetap ada.",
+            "Sembunyikan", bahaya = false, saatTutup = { KeadaanRemoter.sembunyi = emptyList() },
+        ) {
+            KeadaanRemoter.sembunyi = emptyList()
+            KeadaanRemoter.sembunyikan(ids)
         }
     }
     KeadaanRemoter.batalKirim?.let { k ->

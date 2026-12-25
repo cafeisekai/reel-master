@@ -12,5 +12,6 @@ object Catatan {
         "Remoter dibagi dua bagian, Encode dan Upload ke IA, karena VPS kini mengerjakan keduanya bersamaan",
         "Formulir unggah: pilih kecepatan encode 8 atau 10, lengkap dengan perkiraan lamanya",
         "Pengaturan jumlah file yang diunggah bersamaan, 1 sampai 4",
+        "Menu titik tiga Remoter: sembunyikan semua job yang selesai sekaligus",
     )
 }
