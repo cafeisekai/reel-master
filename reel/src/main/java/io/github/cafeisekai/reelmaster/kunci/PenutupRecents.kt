@@ -8,14 +8,19 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.Window
 import android.view.inspector.WindowInspector
 import android.widget.FrameLayout
 import android.widget.ImageView
 import java.util.WeakHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val TANDA = "reel-penutup"
 private const val KECIL = 32
@@ -31,6 +36,7 @@ private const val JEDA_FOKUS_MS = 80L
  */
 class PenutupRecents(private val nyala: () -> Boolean) : Application.ActivityLifecycleCallbacks {
     private val utama = Handler(Looper.getMainLooper())
+    private val latar by lazy { Handler(HandlerThread("reel-penutup").apply { start() }.looper) }
     private val lapisan = mutableListOf<View>()
     private var layar: Activity? = null
     private var tampil = false
@@ -66,7 +72,7 @@ class PenutupRecents(private val nyala: () -> Boolean) : Application.ActivityLif
         for (r in akar) {
             if (r !is ViewGroup) continue
             runCatching {
-                val tutup = r.findViewWithTag<View>(TANDA) ?: buat(r).also {
+                val tutup = r.findViewWithTag<View>(TANDA) ?: buat(r, a.window.takeIf { r === a.window.decorView }).also {
                     r.addView(it, ViewGroup.LayoutParams(-1, -1))
                     lapisan += it
                 }
@@ -91,7 +97,7 @@ class PenutupRecents(private val nyala: () -> Boolean) : Application.ActivityLif
         diawasi[akar] = d
     }
 
-    private fun buat(akar: ViewGroup): View = FrameLayout(akar.context).apply {
+    private fun buat(akar: ViewGroup, jendela: Window?): View = FrameLayout(akar.context).apply {
         tag = TANDA
         elevation = 10000f
         outlineProvider = null
@@ -99,25 +105,35 @@ class PenutupRecents(private val nyala: () -> Boolean) : Application.ActivityLif
         setBackgroundColor(Color.DKGRAY)
         val gambar = ImageView(context)
         gambar.scaleType = ImageView.ScaleType.FIT_XY
-        gambar.setImageBitmap(potret(akar))
+        gambar.setImageBitmap(potret(akar, jendela))
         addView(gambar, FrameLayout.LayoutParams(-1, -1))
     }
 
     /** Layar diperkecil ke 32 px lalu dihaluskan. Gagal = warna polos, tetap kedap. */
-    private fun potret(v: View): Bitmap? = try {
+    private fun potret(v: View, jendela: Window?): Bitmap? = try {
         if (v.width <= 0 || v.height <= 0) null else {
             val t = (KECIL * v.height / v.width).coerceIn(1, KECIL * 3)
             val b = Bitmap.createBitmap(KECIL, t, Bitmap.Config.ARGB_8888)
-            val c = Canvas(b)
-            c.drawColor(Color.DKGRAY)
-            c.scale(KECIL / v.width.toFloat(), t / v.height.toFloat())
-            v.draw(c)
+            if (jendela == null || !salinPiksel(jendela, b)) {
+                val c = Canvas(b)
+                c.drawColor(Color.DKGRAY)
+                c.scale(KECIL / v.width.toFloat(), t / v.height.toFloat())
+                v.draw(c)
+            }
             Bitmap.createScaledBitmap(halus(halus(b)), KECIL * 8, t * 8, true)
         }
     } catch (_: Exception) {
         null
     } catch (_: OutOfMemoryError) {
         null
+    }
+
+    /** Menyalin gambar terakhir di layar. Perlu karena gambar media (bitmap perangkat keras) tidak bisa digambar ke Canvas biasa. */
+    private fun salinPiksel(jendela: Window, b: Bitmap): Boolean {
+        val selesai = CountDownLatch(1)
+        var hasil = -1
+        PixelCopy.request(jendela, b, { hasil = it; selesai.countDown() }, latar)
+        return selesai.await(80, TimeUnit.MILLISECONDS) && hasil == PixelCopy.SUCCESS
     }
 
     private fun halus(asal: Bitmap): Bitmap {
