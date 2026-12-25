@@ -2,6 +2,9 @@ package com.kerneldroid.karchiver
 
 import android.app.Application
 import coil3.ImageLoader
+import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.kerangka.PantauLatar
+import io.github.cafeisekai.reelmaster.kunci.AturanKunci
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.svg.SvgDecoder
@@ -37,6 +40,9 @@ class KArchiverApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        Reel.mulai(this)
+        aturanKunci = AturanKunci({ Reel.setelan.kunciSidikJari.nilai })
+        PantauLatar(aturanKunci).pasang(this)
         TaskManager.attach(this)
         ShizukuEngine.attachContext(this)
         NightzukuEngine.attachContext(this)
@@ -130,6 +136,8 @@ class KArchiverApp : Application(), SingletonImageLoader.Factory {
             .build()
 
     companion object {
+        lateinit var aturanKunci: AturanKunci
+            private set
         private const val INCOMING_STALE_MS = 15L * 60L * 1000L
         private const val STAGING_STALE_MS = 60L * 60L * 1000L
         private val STALE_CACHE_PREFIXES = listOf(

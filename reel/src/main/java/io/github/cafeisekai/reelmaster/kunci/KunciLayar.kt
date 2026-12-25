@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -82,11 +83,13 @@ object SidikJari {
     }
 }
 
-/** Menutup [isi] dengan layar kunci selama terkunci. Isi tetap hidup di belakangnya, tetapi tidak digambar. */
+/** Mengganti [isi] dengan layar kunci selama terkunci. */
 @Composable
 fun PintuKunci(aturan: AturanKunci, isi: @Composable () -> Unit) {
+    // Keadaan isi disimpan selama terkunci. Isinya tidak digambar, jadi dialog miliknya tidak bisa menutupi layar kunci.
+    val simpan = rememberSaveableStateHolder()
     if (!aturan.terkunci) {
-        isi()
+        simpan.SaveableStateProvider("isi", isi)
         return
     }
     val a = LocalActivity.current

@@ -186,6 +186,6 @@
     <string name="settings_reset_all_confirm_title">Atur ulang pengaturan &amp; riwayat?</string>
     <string name="settings_reset_all_confirm_message">Semua preferensi aplikasi, favorit, riwayat pencarian, riwayat membuka, dan penanda panduan awal akan diatur ulang. File kamu di penyimpanan tidak terpengaruh.</string>
     <string name="settings_reset_all_confirm_action">Atur ulang semua</string>
-    <string name="settings_use_karchiver_text_default">Jadikan Reel Master Text aplikasi bawaan</string>
-    <string name="settings_use_karchiver_text_default_subtitle">Buka file teks langsung di Reel Master Text, bukan lewat Buka dengan.</string>
+    <string name="settings_use_karchiver_text_default">Jadikan Reel Master Teks aplikasi bawaan</string>
+    <string name="settings_use_karchiver_text_default_subtitle">Buka file teks langsung di Reel Master Teks, bukan lewat Buka dengan.</string>
 </resources>

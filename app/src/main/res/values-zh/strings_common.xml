@@ -36,4 +36,5 @@
     <string name="beta_disclaimer_title">测试版提示</string>
     <string name="beta_disclaimer_message">KArchiver 仍处于积极开发中（包括稳定的测试版本）。在执行归档或文件操作前，请务必备份敏感或不可替代的数据。开发者不对任何数据丢失负责。</string>
     <string name="beta_disclaimer_accept">我已了解</string>
+    <string name="reel_kirim_remoter">发送到 Remoter</string>
 </resources>

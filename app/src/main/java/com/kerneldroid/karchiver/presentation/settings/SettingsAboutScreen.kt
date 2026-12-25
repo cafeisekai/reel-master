@@ -119,7 +119,7 @@ fun SettingsAboutScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                     Image(
-                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        painter = painterResource(R.mipmap.ic_launcher_depan),
                         contentDescription = stringResource(R.string.app_name),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

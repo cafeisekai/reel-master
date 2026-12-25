@@ -47,6 +47,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kerneldroid.karchiver.R
+import io.github.cafeisekai.reelmaster.R as ReelR
+import io.github.cafeisekai.reelmaster.ui.Ikon
+import io.github.cafeisekai.reelmaster.ui.TombolIkon
 import androidx.compose.animation.core.snap
 import com.kerneldroid.karchiver.ui.theme.KArchiverMotion
 import com.kerneldroid.karchiver.ui.theme.LocalMicroAnimationsEnabled
@@ -68,6 +71,7 @@ internal fun BrowserTopBar(
     showMenuButton: Boolean = true,
     onOpenDrawer: () -> Unit,
     onOpenVolumes: () -> Unit = {},
+    filterAktif: Boolean = false,
     showUndoRedo: Boolean = false,
     canUndo: Boolean = false,
     canRedo: Boolean = false,
@@ -92,12 +96,16 @@ internal fun BrowserTopBar(
                     .combinedClickable(onClick = onOpenVolumes)
                     .padding(end = 8.dp)
             ) {
-                Text(
-                    text = current.name.ifEmpty { "/" },
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = current.name.ifEmpty { "/" },
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Ikon(ReelR.drawable.lucide_chevrons_up_down, null, Modifier.padding(start = 6.dp).size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(
                     text = pluralStringResource(R.plurals.browser_item_count, itemCount, itemCount),
                     style = MaterialTheme.typography.labelSmall,
@@ -185,7 +193,7 @@ internal fun BrowserTopBar(
                 }
             }
             IconButton(onClick = onToggleSearch) { Icon(AppSymbols.Search, stringResource(R.string.action_search)) }
-            IconButton(onClick = onOpenSort) { Icon(AppSymbols.SortByAlpha, stringResource(R.string.browser_sort_and_view)) }
+            TombolIkon(ReelR.drawable.lucide_sliders_horizontal, stringResource(R.string.browser_sort_and_view), titik = filterAktif, saatKlik = onOpenSort)
         }
     )
 }

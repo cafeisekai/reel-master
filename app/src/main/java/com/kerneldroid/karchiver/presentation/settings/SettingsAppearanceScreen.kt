@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import com.kerneldroid.karchiver.R
 import com.kerneldroid.karchiver.ui.theme.KArchiverMotion
 import com.kerneldroid.karchiver.data.AppSettings
-import com.kerneldroid.karchiver.data.DEFAULT_DRAWER_TABS
 import com.kerneldroid.karchiver.data.AppLanguage
 import com.kerneldroid.karchiver.data.LocaleStore
 import com.kerneldroid.karchiver.data.findActivity
@@ -107,7 +106,6 @@ fun SettingsAppearanceScreen(
     val context = LocalContext.current
     var language by remember { mutableStateOf(LocaleStore.selected(context)) }
     var showLanguage by remember { mutableStateOf(false) }
-    var showResetDrawerConfirm by remember { mutableStateOf(false) }
     SettingsScaffold(stringResource(R.string.settings_category_appearance), onBack, barLifted, showBack = showBack) {
         SectionHeader(stringResource(R.string.settings_section_theme_color))
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -269,7 +267,7 @@ fun SettingsAppearanceScreen(
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             SettingSwitch(
                 index = 0,
-                count = 3,
+                count = 2,
                 title = stringResource(R.string.settings_elevated_top_bar),
                 subtitle = stringResource(R.string.settings_elevated_top_bar_subtitle),
                 checked = settings.barLifted,
@@ -277,27 +275,12 @@ fun SettingsAppearanceScreen(
             )
             SettingSwitch(
                 index = 1,
-                count = 3,
+                count = 2,
                 title = stringResource(R.string.settings_micro_animations),
                 subtitle = stringResource(R.string.settings_micro_animations_subtitle),
                 checked = settings.microAnimations,
                 onCheckedChange = { scope.launch { repo.setMicroAnimations(it) } }
             )
-            SegmentedListItem(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                    showResetDrawerConfirm = true
-                },
-                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
-                colors = ListItemDefaults.segmentedColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
-                leadingContent = { Icon(AppSymbols.Restore, null) },
-                supportingContent = { Text(stringResource(R.string.settings_reset_drawer_tabs_subtitle)) },
-                trailingContent = { Icon(AppSymbols.ChevronRight, null) }
-            ) {
-                Text(stringResource(R.string.settings_reset_drawer_tabs))
-            }
         }
         SectionHeader(stringResource(R.string.settings_section_language))
         Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -329,27 +312,6 @@ fun SettingsAppearanceScreen(
                 Text(stringResource(R.string.settings_language))
             }
         }
-    }
-
-    if (showResetDrawerConfirm) {
-        AlertDialog(
-            onDismissRequest = { showResetDrawerConfirm = false },
-            icon = { Icon(AppSymbols.Restore, null) },
-            title = { Text(stringResource(R.string.settings_reset_drawer_tabs_title)) },
-            text = { Text(stringResource(R.string.settings_reset_drawer_tabs_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showResetDrawerConfirm = false
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    scope.launch { repo.setDrawerTabs(DEFAULT_DRAWER_TABS) }
-                }) { Text(stringResource(R.string.settings_reset_drawer_tabs_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDrawerConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
     }
 
     if (showLanguage) {
@@ -394,6 +356,7 @@ fun SettingsAppearanceScreen(
 
 @Composable
 private fun languageLabel(language: AppLanguage): String = when (language) {
+    AppLanguage.INDONESIAN -> stringResource(R.string.language_id)
     AppLanguage.SYSTEM -> stringResource(R.string.language_system)
     AppLanguage.ENGLISH -> stringResource(R.string.language_en)
     AppLanguage.RUSSIAN -> stringResource(R.string.language_ru)

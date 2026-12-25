@@ -62,3 +62,11 @@ class Kemudi {
         ke(Tab.PENGATURAN)
     }
 }
+
+/** Semua link http(s) di dalam teks, tanpa tanda baca penutup dan tanpa kembaran. */
+fun ambilLink(teks: String): List<String> = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE).findAll(teks)
+    .map { m ->
+        var u = m.value.trimEnd('.', ',', ';', ':', '!', '?')
+        while (u.endsWith(')') && u.count { it == ')' } > u.count { it == '(' }) u = u.dropLast(1)
+        u
+    }.distinct().toList()

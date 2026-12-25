@@ -101,6 +101,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import com.kerneldroid.karchiver.R
+import io.github.cafeisekai.reelmaster.R as ReelR
+import io.github.cafeisekai.reelmaster.ui.Ikon
 import com.kerneldroid.karchiver.data.elevation.isAndroidDataOrObbPath
 import com.kerneldroid.karchiver.data.isOwnAppExternalDataPath
 import com.kerneldroid.karchiver.data.ChecksumCalculator
@@ -140,6 +142,7 @@ fun FileOverflowMenu(
     onRename: (() -> Unit)? = null,
     onBatchRename: (() -> Unit)? = null,
     onProperties: () -> Unit,
+    onKirimRemoter: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onOpenWith: () -> Unit,
     onCopyPath: () -> Unit
@@ -149,7 +152,7 @@ fun FileOverflowMenu(
         if (!expanded) showFavSubmenu = false
     }
     val hasFavActions = favoriteState != null && onAddFavorites != null && onRemoveFavorites != null
-    val showTopGroup = single || (!single && onBatchRename != null) || hasFavActions
+    val showTopGroup = single || onKirimRemoter != null || (!single && onBatchRename != null) || hasFavActions
     DropdownMenuPopup(
         expanded = expanded && !showFavSubmenu,
         onDismissRequest = onDismiss
@@ -158,6 +161,13 @@ fun FileOverflowMenu(
             DropdownMenuGroup(
                 shapes = MenuDefaults.groupShape(index = 0, count = 2)
             ) {
+                if (onKirimRemoter != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reel_kirim_remoter)) },
+                        trailingIcon = { Ikon(ReelR.drawable.lucide_send, null, Modifier.size(20.dp)) },
+                        onClick = { onDismiss(); onKirimRemoter() }
+                    )
+                }
                 if (single && onRename != null) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_rename)) },

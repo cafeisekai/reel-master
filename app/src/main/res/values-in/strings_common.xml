@@ -36,4 +36,5 @@
     <string name="beta_disclaimer_title">Pemberitahuan beta</string>
     <string name="beta_disclaimer_message">Reel Master masih dalam pengembangan aktif (termasuk rilis beta stabil). Selalu simpan cadangan data yang sensitif atau tidak tergantikan sebelum melakukan operasi arsip atau file. Pengembang tidak bertanggung jawab atas kehilangan data.</string>
     <string name="beta_disclaimer_accept">Saya mengerti</string>
+    <string name="reel_kirim_remoter">Kirim ke Remoter</string>
 </resources>

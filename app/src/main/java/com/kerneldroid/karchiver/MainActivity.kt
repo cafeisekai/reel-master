@@ -21,7 +21,9 @@ import com.kerneldroid.karchiver.data.IncomingUriResolver
 import com.kerneldroid.karchiver.data.LocaleStore
 import com.kerneldroid.karchiver.data.SettingsRepository
 import com.kerneldroid.karchiver.data.ThemeMode
-import com.kerneldroid.karchiver.presentation.KArchiverRoot
+import io.github.cafeisekai.reelmaster.kerangka.Kerangka
+import io.github.cafeisekai.reelmaster.kerangka.terimaMaksud
+import io.github.cafeisekai.reelmaster.kunci.PintuKunci
 import com.kerneldroid.karchiver.presentation.onboard.OnboardScreen
 import com.kerneldroid.karchiver.presentation.onboard.hasStoragePermission
 import com.kerneldroid.karchiver.text.api.KArchiverTextRuntime
@@ -61,7 +63,7 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null && !terimaMaksud(intent)) {
             if (!handleOwnProviderTextIntent(intent)) {
                 resolveIncomingAsync(intent)
             }
@@ -103,10 +105,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (hasPerm) {
-                    KArchiverRoot(
-                        incomingFile = incomingFile.value,
-                        onIncomingHandled = { incomingFile.value = null }
-                    )
+                    PintuKunci(KArchiverApp.aturanKunci) {
+                        Kerangka(fileMasuk = incomingFile.value, saatFileMasuk = { incomingFile.value = null })
+                    }
                 } else {
                     OnboardScreen(onGranted = { hasPerm = hasStoragePermission(this) })
                 }
@@ -116,7 +117,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (!handleOwnProviderTextIntent(intent)) {
+        if (!terimaMaksud(intent) && !handleOwnProviderTextIntent(intent)) {
             setIntent(intent)
             resolveIncomingAsync(intent)
         }

@@ -11,6 +11,7 @@ import androidx.core.content.edit
 import java.util.Locale
 
 enum class AppLanguage(val id: String, val tag: String?) {
+    INDONESIAN("id", "id"),
     SYSTEM("system", null),
     ENGLISH("en", "en"),
     RUSSIAN("ru", "ru"),
@@ -19,7 +20,7 @@ enum class AppLanguage(val id: String, val tag: String?) {
     val locale: Locale? get() = tag?.let(Locale::forLanguageTag)
 
     companion object {
-        fun fromId(id: String?): AppLanguage = entries.firstOrNull { it.id == id } ?: SYSTEM
+        fun fromId(id: String?): AppLanguage = entries.firstOrNull { it.id == id } ?: INDONESIAN
 
         fun fromTag(tag: String?): AppLanguage {
             val language = tag?.let(Locale::forLanguageTag)?.language ?: return SYSTEM

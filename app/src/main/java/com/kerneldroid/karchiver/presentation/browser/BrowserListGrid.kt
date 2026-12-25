@@ -62,6 +62,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kerneldroid.karchiver.R
+import io.github.cafeisekai.reelmaster.R as ReelR
+import io.github.cafeisekai.reelmaster.ui.Ikon
 import com.kerneldroid.karchiver.ui.theme.LocalMicroAnimationsEnabled
 import com.kerneldroid.karchiver.data.FileItem
 import com.kerneldroid.karchiver.data.DirectoryAccessReason
@@ -253,7 +255,8 @@ internal data class FileContextActions(
     val onRename: (FileItem) -> Unit,
     val onCompress: (FileItem) -> Unit,
     val onProperties: (FileItem) -> Unit,
-    val onDelete: (FileItem) -> Unit
+    val onDelete: (FileItem) -> Unit,
+    val onKirimRemoter: ((FileItem) -> Unit)? = null
 )
 
 @Composable
@@ -315,6 +318,13 @@ private fun FileContextMenu(
                 trailingIcon = { Icon(AppSymbols.Archive, null, Modifier.size(20.dp)) },
                 onClick = { onDismiss(); actions.onCompress(item) }
             )
+            if (!item.isDirectory) actions.onKirimRemoter?.let { kirim ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.reel_kirim_remoter)) },
+                    trailingIcon = { Ikon(ReelR.drawable.lucide_send, null, Modifier.size(20.dp)) },
+                    onClick = { onDismiss(); kirim(item) }
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_properties)) },
                 trailingIcon = { Icon(AppSymbols.Info, null, Modifier.size(20.dp)) },

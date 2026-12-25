@@ -80,13 +80,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kerneldroid.karchiver.R
+import com.kerneldroid.karchiver.data.TypeFilter
 import com.kerneldroid.karchiver.data.FileItem
 import com.kerneldroid.karchiver.data.FormatRegistry
 import com.kerneldroid.karchiver.data.archive.TaskStatus
 import com.kerneldroid.karchiver.data.storage.AppVolume
 import com.kerneldroid.karchiver.presentation.LocalQuoteCopyPath
 import com.kerneldroid.karchiver.presentation.components.AppSymbols
-import com.kerneldroid.karchiver.presentation.components.CreateFabMenu
+import com.kerneldroid.karchiver.presentation.components.TombolFolderBaru
 import com.kerneldroid.karchiver.presentation.components.CreateKind
 import com.kerneldroid.karchiver.presentation.components.DismissibleSnackbarHost
 import com.kerneldroid.karchiver.presentation.components.Icon
@@ -244,6 +245,7 @@ fun BrowserScreen(
         vm.toggleSelect(item.file.absolutePath)
     }
 
+    val kirimRemoter = LocalKirimRemoter.current
     val itemContextActions = remember(confirmDelete, state.isSelectionMode) {
         FileContextActions(
             onOpenOrExtract = { item ->
@@ -270,6 +272,7 @@ fun BrowserScreen(
                 showCompressDialog = true
             },
             onProperties = { item -> propsFile = item.file },
+            onKirimRemoter = kirimRemoter?.let { kirim -> { item -> kirim(listOf(item.file)) } },
             onDelete = { item ->
                 if (confirmDelete) {
                     vm.setSelection(setOf(item.file.absolutePath))
@@ -403,11 +406,8 @@ fun BrowserScreen(
                             }
                         }
                     )
-                    CreateFabMenu(
-                        expanded = fabMenuExpanded,
-                        onExpandedChange = { fabMenuExpanded = it },
-                        onCreateFolder = { createKind = CreateKind.FOLDER },
-                        onCreateFile = { createKind = CreateKind.FILE },
+                    TombolFolderBaru(
+                        saatKlik = { createKind = CreateKind.FOLDER },
                         modifier = Modifier.onSizeChanged { size ->
                             fabMenuHeight = size.height
                             if (!fabMenuExpanded && size.height < fabMenuCollapsedHeight) {
@@ -459,7 +459,8 @@ fun BrowserScreen(
                                     onNavigateUp = { vm.navigateUp() },
                                     showMenuButton = showMenuButton,
                                     onOpenDrawer = onOpenDrawer,
-                                    onOpenVolumes = openVolumesAction,
+                                    onOpenVolumes = onOpenDrawer,
+                                    filterAktif = state.typeFilter != TypeFilter.ALL,
                                     showUndoRedo = showUndoRedoPill,
                                     canUndo = state.canUndo,
                                     canRedo = state.canRedo,
@@ -761,6 +762,9 @@ fun BrowserScreen(
                             onRename = if (single != null) { { renameFile = single } } else null,
                             onBatchRename = if (files.size > 1) { { showBatchRename = true } } else null,
                             onProperties = { if (single != null) propsFile = single },
+                            onKirimRemoter = kirimRemoter?.takeIf { files.isNotEmpty() && files.none { it.isDirectory } }?.let { kirim ->
+                                { vm.clearSelection(); kirim(files) }
+                            },
                             onShare = null,
                             onOpenWith = {
                                 if (single != null) {

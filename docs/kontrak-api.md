@@ -104,3 +104,11 @@ Kiriman yang tidak selesai dalam 24 jam dihapus.
 `{"links":["..."],"batch":null,"alat":"otomatis","preset":null,"hardsub":null}` → `{"id":12}`.
 `alat`: `otomatis`, `aria2`, `yt-dlp`, `rclone`. Link rclone berbentuk `remote:jalur/berkas`. `preset`: id preset, `null` = profil bawaan menurut dimensi di formulir. `hardsub`: `true`/`false` menimpa preset.
 Job di `/api/jobs` dan `/api/ws` mendapat isian tambahan `"opsi":{"alat":"otomatis","preset":"Nama preset atau null","hardsub":null}`.
+
+## Catatan dari server yang sudah jadi
+- Job dari HP punya `src` = `["unggah:<id>"]`; tampilkan sebagai "Kiriman dari HP". Bila folder kerjanya dibersihkan, berkasnya hilang permanen dan job itu harus dikirim ulang dari HP.
+- `/api/ruang`: `job` null untuk folder tanpa job atau kiriman yang belum selesai.
+- OneDrive punya isian tambahan `drive_id` dan `drive_type` (tidak wajib).
+- Bawaan yt-dlp: `tinggi_maks` null, `format` `terbaik`, `potongan` 1.
+- Kode tambahan: 503 rclone belum terpasang, 502 telusuri atau perbarui gagal, 413 font lebih dari 20 MB, 422 bentuk isian salah (`detail` berupa daftar, bukan teks).
+- `layanan.mesin` kosong bila status layanan tidak bisa dibaca.

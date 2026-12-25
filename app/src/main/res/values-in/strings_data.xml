@@ -20,8 +20,8 @@
     <string name="data_trash_could_not_restore">Tidak bisa dipulihkan</string>
     <string name="data_trash_could_not_delete">Tidak bisa dihapus</string>
     <string name="data_trash_could_not_delete_list">Tidak bisa dihapus: %1$s</string>
-    <string name="data_text_save_changed">File diubah, dipindahkan, atau dihapus di luar Reel Master Text. Perubahanmu tidak ditulis ke file itu; gunakan Simpan sebagai… untuk menyimpannya.</string>
-    <string name="data_text_save_no_access">Reel Master Text tidak lagi punya akses untuk menulis dokumen ini. Perubahanmu tidak ditulis ke file itu; gunakan Simpan sebagai… untuk menyimpannya.</string>
+    <string name="data_text_save_changed">File diubah, dipindahkan, atau dihapus di luar Reel Master Teks. Perubahanmu tidak ditulis ke file itu; gunakan Simpan sebagai… untuk menyimpannya.</string>
+    <string name="data_text_save_no_access">Reel Master Teks tidak lagi punya akses untuk menulis dokumen ini. Perubahanmu tidak ditulis ke file itu; gunakan Simpan sebagai… untuk menyimpannya.</string>
     <string name="data_text_save_too_large">Teks terlalu besar untuk dibuka ulang setelah disimpan. Perubahanmu tidak ditulis ke file itu; gunakan Simpan sebagai… untuk menyimpannya.</string>
     <string name="data_text_save_rolled_back">Penulisan gagal, dan isi sebelumnya dikembalikan. Aplikasi lain mungkin juga mengubah file; buka ulang untuk memeriksanya. Perubahanmu tetap disimpan.</string>
     <string name="data_text_save_unverified">File mungkin sudah berubah, tetapi hasilnya tidak bisa diverifikasi. Buka ulang file untuk memeriksanya; perubahanmu tetap disimpan.</string>

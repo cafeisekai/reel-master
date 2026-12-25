@@ -64,6 +64,12 @@
                 <data android:scheme="content" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+            <!-- Link dari menu Bagikan: membuka layar Tambah job dengan link terisi. -->
+            <intent-filter android:label="Tambah ke Remoter">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <service
