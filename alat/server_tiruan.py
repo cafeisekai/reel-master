@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 KUNCI = "kunci-tiruan-" + "x" * 30
 KREATOR = ["Studio Langit", "Ruang Gambar", "Awan Biru", "Kebun Piksel", "Tinta Malam", "Pabrik Sketsa"]
+SERI = {0: "seri-video", 2: "seri-gambar"}  # Daftar Putar dan album
 NAMA = ["Perjalanan Senja", "Kota di Awan", "Hutan Lumut", "Kereta Malam", "Pelabuhan Tua", "Taman Kaca"]
 
 
@@ -24,7 +25,7 @@ def sinkron(alamat):
         v = i % 3 != 2
         it.append({"t": "media", "id": f"m{i}", "folder_id": "" if i < 14 else f"f{i % 3}", "name": f"{NAMA[i % 6]}.Part-{i // 6 + 1:02d}.{'mp4' if v else 'jpg'}",
                    "kind": "video" if v else "image", "dim": ["2D", "3D", "Real"][i % 3], "store": "ia", "item": "tiruan", "file": f"{i:03d}.{'mp4' if v else 'jpg'}",
-                   "series_id": None, "part_no": None, "animated": 0, "width": 1080, "height": 1512, "duration_ms": 65000 + i * 7000 if v else None,
+                   "series_id": SERI.get(i % 6), "part_no": i // 6 + 1 if i % 6 in SERI else None, "animated": 0, "width": 1080, "height": 1512, "duration_ms": 65000 + i * 7000 if v else None,
                    "size": 2_400_000 + i * 310_000, "vcodec": "av1" if v else None, "acodec": "aac" if v else None, "created_at": 1766600000 + i * 3600, "rev": 2,
                    "labels": [i % 6 + 1, 20 + i % 2, 22 + i % 2, 24 + i % 2]})
     return {"head": 2, "base": alamat + "/ia", "more": False, "next": {"rev": 2, "id": "m:m9"}, "items": it}
@@ -73,7 +74,8 @@ VPS = {
     "/api/ytdlp": lambda: {"versi": "2026.12.01", "tinggi_maks": 1080, "format": "mp4", "potongan": 4, "kuki": ["contoh.com"]},
     "/api/presets": lambda: {"sibuk": True, "presets": PRESET},
     "/api/fonts": lambda: {"fonts": [{"nama": "Noto Sans", "berkas": None}, {"nama": "DejaVu Sans", "berkas": None}]},
-    "/api/jobs/8/form": lambda: {"batch": "", "files": [{"path": "video/01.mkv", "kind": "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"]}, {"path": "sampul.jpg", "kind": "image", "subs": []}]},
+    "/api/jalur": lambda: {"upload": 2, "maks": 4, "titip": "pikpak:reel-titipan"},
+    "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {d: {"8": 14700, "10": 10890} for d in ("2D", "3D", "Real")}, "terukur": {"2D": True, "3D": False, "Real": True}, "saran_di_atas": 10800}, "files": [{"path": "video/01.mkv", "kind": "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"]}, {"path": "sampul.jpg", "kind": "image", "subs": []}]},
 }
 
 
@@ -122,6 +124,12 @@ class Tangani(BaseHTTPRequestHandler):
             return self.kirim(401, {"error": "Kunci salah", "detail": "Kunci salah"})
         if j == "/v1/creator":
             return self.kirim(200, {"id": 1, "deleted": 1, "media": 6, "name": badan.get("name"), "dry": badan.get("dry", False)})
+        if j == "/v1/playlist":
+            if badan["action"] == "remove":
+                return self.kirim(200, {"removed": len(badan["ids"])})
+            s = {v: k for k, v in SERI.items()}[badan["series_id"]]
+            it = [{"id": x, "name": f"{NAMA[s]}.Part-{7 + n:02d}.{'jpg' if int(x[1:]) % 3 == 2 else 'mp4'}", "part_no": 7 + n} for n, x in enumerate(badan["ids"])]
+            return self.kirim(200, {"dry": badan.get("dry", False), "added": len(it), "title": NAMA[s], "items": it, "conflicts": []})
         if j.startswith("/v1/"):
             return self.kirim(400, {"error": "Tidak ada label"})
         if j.endswith("/names"):

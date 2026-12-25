@@ -41,8 +41,17 @@ class KeadaanProfil(lingkup: CoroutineScope) {
     val draf = mutableStateListOf<Profil>()
     var info by mutableStateOf<String?>(null)
 
+    /** Jumlah file yang dikirim ke IA bersamaan dan tempat titipan saat disk penuh. Kosong di mesin lama. */
+    val jalur = Muatan<Jalur>(lingkup)
+
     fun muat() {
         daftar.jalankan(::salinDraf) { Profil.daftar(Reel.jaringan.vps("/api/profiles")) }
+        jalur.jalankan { Jalur.baca(Reel.jaringan.vps("/api/jalur")) }
+    }
+
+    fun pilihUpload(n: Int) {
+        info = null
+        jalur.jalankan({ info = "Tersimpan. Berlaku untuk file berikutnya." }) { Jalur.baca(Reel.jaringan.vps("/api/jalur", JSONObject().put("upload", n))) }
     }
 
     private fun salinDraf(data: List<Profil>) {
@@ -92,6 +101,17 @@ fun HalamanUpload(m: ModelPengaturan) {
         IsiMuatan(k.daftar, sela, k::muat) {
             SusunanKartu {
                 BarisKartu("Akun Internet Archive", 0, 1, keterangan = "Akun upload dan status penolakan", ikon = R.drawable.lucide_users) { m.ke(Halaman.AKUN_IA) }
+            }
+            k.jalur.data?.let { j ->
+                io.github.cafeisekai.reelmaster.ui.Kartu {
+                    Text("Upload bersamaan", style = MaterialTheme.typography.titleMedium)
+                    Chip((1..j.maks).toList(), j.upload, { "$it file" }, aktif = !k.jalur.sibuk) { k.pilihUpload(it) }
+                    Keterangan(
+                        if (j.titip.isEmpty()) "Saat disk VPS hampir penuh, job berikutnya menunggu upload selesai."
+                        else "Saat disk VPS hampir penuh, hasil yang antre dititipkan ke ${j.titip} lalu dihapus setelah sampai di IA.",
+                    )
+                    k.jalur.galat?.let { Keterangan(it.pesanPemakai()) }
+                }
             }
             EditorProfil(k)
         }
@@ -143,7 +163,7 @@ fun HalamanRemoter(m: ModelPengaturan) = LayarReel("Konfigurasi Remoter", saatKe
             KartuAlat("yt-dlp", R.drawable.lucide_download, ringkas(y) { "Versi ${it.versi.ifEmpty { "tidak terbaca" }}" }, CLI_YTDLP) { m.ke(Dalam.YTDLP) }
             SusunanKartu {
                 BarisKartu("Sumber per situs", 0, 2, keterangan = "Alat, header, dan cookie", ikon = R.drawable.lucide_globe) { m.ke(Dalam.SUMBER) }
-                BarisKartu("Upload", 1, 2, keterangan = "Profil encode dan akun upload", ikon = R.drawable.lucide_upload) { m.ke(Dalam.UPLOAD) }
+                BarisKartu("Upload", 1, 2, keterangan = "Jumlah bersamaan, profil encode, dan akun", ikon = R.drawable.lucide_upload) { m.ke(Dalam.UPLOAD) }
             }
         }
     }

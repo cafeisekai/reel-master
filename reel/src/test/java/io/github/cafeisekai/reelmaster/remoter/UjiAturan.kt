@@ -47,6 +47,12 @@ class UjiAturan {
         assertEquals(0.75f, kemajuan(olah))
         assertEquals("30,0 fps", lajuCatatan(olah))
         assertEquals(0.5f, kemajuan(Job(1, "upload", "jalan", files = listOf(BerkasJob("a", "terupload"), BerkasJob("b", "siap")))))
+        val satu = listOf(BerkasJob("a", "siap"))
+        val kirim = Job(1, "upload", "jalan", "upload 1/1: 001.mp4  71%  667/946 MB  1.3 MB/s  sisa 4 menit", files = satu)
+        assertEquals(0.71f, kemajuan(kirim))
+        assertEquals("1,3 MB/s", lajuCatatan(kirim))
+        assertEquals(0.34f, kemajuan(kirim.copy(status = "menunggu", note = "Antrean IA penuh, dicoba lagi 1 menit (terkirim 34%)")))
+        assertEquals(0f, kemajuan(kirim.copy(note = "upload 1/1: 001.mp4"))) // mesin lama atau file kecil
     }
 
     @Test
@@ -63,12 +69,33 @@ class UjiAturan {
     fun kelompok_job() {
         assertEquals(Kelompok.MENUNGGU, kelompok(Job(1, "formulir", "menunggu")))
         assertEquals(Kelompok.MENUNGGU, kelompok(Job(1, "upload", "menunggu")))
-        assertEquals(Kelompok.ANTRE, kelompok(Job(1, "upload", "menunggu", timer = true)))
-        assertEquals(Kelompok.ANTRE, kelompok(Job(1, "olah", "jeda")))
-        assertEquals(Kelompok.ANTRE, kelompok(Job(1, "olah", "antre")))
-        assertEquals(Kelompok.BERJALAN, kelompok(Job(1, "olah", "jalan")))
+        for (tahap in listOf("upload", "verifikasi", "catat", "bersihkan")) assertEquals(Kelompok.UPLOAD, kelompok(Job(1, tahap, "jalan")))
+        assertEquals(Kelompok.UPLOAD, kelompok(Job(1, "upload", "menunggu", timer = true)))
+        assertEquals(Kelompok.UPLOAD, kelompok(Job(1, "upload", "jeda")))
+        assertEquals(Kelompok.ENCODE, kelompok(Job(1, "periksa", "menunggu", "Menunggu ruang disk: butuh 2 GB", timer = true)))
+        for (status in listOf("jeda", "antre", "jalan")) assertEquals(Kelompok.ENCODE, kelompok(Job(1, "olah", status)))
         assertEquals(Kelompok.GAGAL, kelompok(Job(1, "olah", "gagal")))
         assertEquals(Kelompok.SELESAI, kelompok(Job(1, "selesai", "selesai")))
+    }
+
+    @Test
+    fun dua_jalur_diurutkan_menurut_giliran() {
+        val k = kelompokkan(listOf(Job(9, "unduh", "antre"), Job(8, "upload", "antre"), Job(7, "olah", "jalan"), Job(6, "unduh", "jeda"), Job(5, "upload", "jalan"), Job(4, "periksa", "antre")))
+        assertEquals(listOf(7, 4, 9, 6), k[Kelompok.ENCODE]!!.map { it.id })
+        assertEquals(listOf(5, 8), k[Kelompok.UPLOAD]!!.map { it.id })
+        val file = (1..4).map { BerkasJob("$it", if (it == 1) "terupload" else "siap") }
+        assertEquals(0.5f, kemajuan(Job(1, "upload", "jalan", "upload 2+3/4: 002.mp4 + 003.mp4  50%  400/800 MB  2.1 MB/s  sisa 3 menit", files = file)))
+    }
+
+    @Test
+    fun saran_kecepatan_hanya_bila_lama() {
+        val info = Kecepatan.baca(JSONObject("""{"pilihan":[8,10],"preset":{"2D":8,"Real":10},"detik":{"2D":{"8":14700,"10":10890},"Real":{"8":100,"10":74}},"terukur":{"2D":true,"Real":false},"saran_di_atas":10800}"""))!!
+        assertEquals("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, mutunya nyaris sama tetapi filenya bisa lebih besar.", info.saran("2D", null))
+        assertNull(info.saran("2D", 10))
+        assertNull(info.saran("Real", 8))
+        assertNull(info.saran("", null))
+        assertNull(Kecepatan.baca(null))
+        assertEquals(listOf("kurang dari 1 menit", "40 menit", "2 jam"), listOf(20L, 2400L, 7200L).map(::teksLama))
     }
 
     @Test

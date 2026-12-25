@@ -1,5 +1,7 @@
 package io.github.cafeisekai.reelmaster.remoter
 
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -55,6 +58,56 @@ class UjiPotret : ServerUji() {
         layar.onAllNodesWithText("Batal")[0].performClick()
         ada("File kerja di VPS dibuang")
         potretSemua("remoter-konfirmasi-batal")
+    }
+
+    @Test
+    fun sembunyikan_semua_yang_selesai() {
+        pakaiKunci()
+        jobsWs = JSONArray(listOf(
+            jobJson(9, "olah", "jalan"), jobJson(8, "selesai", "selesai", batch = "a"), jobJson(7, "upload", "gagal"),
+            jobJson(6, "selesai", "selesai", batch = "b"), jobJson(5, "selesai", "selesai", batch = "c"),
+        ))
+        var rusak = false
+        jawab = { m ->
+            when {
+                m.jalur == "/api/jobs/6/batal" -> balas("""{"detail":"Job tidak ada"}""", 404) // sudah disembunyikan dari HP lain
+                rusak && m.jalur == "/api/jobs/5/batal" -> balas("""{"detail":"Job sedang berubah, coba lagi"}""", 409)
+                m.jalur.endsWith("/batal") -> balas("""{"status":"batal"}""")
+                else -> null
+            }
+        }
+        fun dikirim() = masuk.map { it.jalur }.filter { it.endsWith("/batal") }
+        fun buka() {
+            layar.onNodeWithContentDescription("Menu Remoter").performClick()
+            ada("Sembunyikan semua yang selesai (3)")
+        }
+        pasang { LayarRemoter() }
+        ada("#9")
+        buka()
+        potret("remoter-menu")
+        layar.onNodeWithText("Sembunyikan semua yang selesai (3)").performClick()
+        ada("Sembunyikan 3 job selesai?")
+        potret("remoter-sembunyikan-semua")
+        assertEquals("belum ada yang dikirim sebelum yakin", emptyList<String>(), dikirim())
+        layar.onAllNodesWithText("Sembunyikan").onLast().performClick() // tombol dialog; kartu job punya label sama
+        ada("3 job selesai disembunyikan")
+        assertEquals(listOf(8, 6, 5).map { "/api/jobs/$it/batal" }, dikirim())
+
+        rusak = true
+        buka()
+        layar.onNodeWithText("Sembunyikan semua yang selesai (3)").performClick()
+        layar.onAllNodesWithText("Sembunyikan").onLast().performClick() // tombol dialog; kartu job punya label sama
+        ada("1 dari 3 job belum disembunyikan")
+    }
+
+    @Test
+    fun tanpa_job_selesai_menunya_mati() {
+        pakaiKunci()
+        jobsWs = JSONArray(listOf(jobJson(9, "olah", "jalan")))
+        pasang { LayarRemoter() }
+        ada("#9")
+        layar.onNodeWithContentDescription("Menu Remoter").performClick()
+        layar.onNodeWithText("Sembunyikan semua yang selesai").assertIsNotEnabled()
     }
 
     @Test
@@ -154,7 +207,7 @@ class UjiPotret : ServerUji() {
         jawab = { m ->
             when {
                 m.jalur == "/api/jobs/14/form" -> balas(
-                    """{"batch":"koleksi-pantai","files":[{"path":"Koleksi/pantai pagi.mkv","kind":"video","subs":["ind (ass)","eng (srt)"]},{"path":"Koleksi/sampul.jpg","kind":"image","subs":[]}]}""",
+                    """{"batch":"koleksi-pantai","kecepatan":{"pilihan":[8,10],"preset":{"2D":8,"3D":8,"Real":8},"detik":{"2D":{"8":14700,"10":10890}},"terukur":{"2D":true},"saran_di_atas":10800},"files":[{"path":"Koleksi/pantai pagi.mkv","kind":"video","subs":["ind (ass)","eng (srt)"]},{"path":"Koleksi/sampul.jpg","kind":"image","subs":[]}]}""",
                 )
                 m.jalur == "/api/batch/koleksi-pantai" -> balas("""{"ok":true,"error":null}""")
                 m.jalur == "/api/jobs/14/names" -> balas(
@@ -176,6 +229,9 @@ class UjiPotret : ServerUji() {
         potret("remoter-formulir-atas")
         val daftar = { layar.onAllNodes(hasScrollToNodeAction()).onFirst() }
         layar.onNodeWithText("2D").performClick()
+        ada("Perkiraan encode 4 jam 5 menit.")
+        ada("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, mutunya nyaris sama tetapi filenya bisa lebih besar.")
+        potret("remoter-formulir-kecepatan")
         daftar().performScrollToNode(hasText("Lihat contoh frame"))
         layar.onNodeWithText("Lihat contoh frame").performClick()
         ada("Font tidak ada")

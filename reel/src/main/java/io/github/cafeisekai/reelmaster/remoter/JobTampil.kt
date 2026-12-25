@@ -98,6 +98,8 @@ fun tombolJob(job: Job): List<Tombol> {
 private val PERSEN = Regex("(\\d+)%")
 private val PERSEN_OLAH = Regex("file \\d+/\\d+\\s+(\\d+)%")
 
+private val PERSEN_UPLOAD = Regex("upload ([\\d+]+)/\\d+: .*?(\\d+)%|\\(terkirim (\\d+)%\\)")
+
 /** Angka 0..1 untuk bar; null kalau tahap ini tidak punya angka. */
 fun kemajuan(job: Job): Float? {
     if (job.stage == "unduh") return PERSEN.find(job.note)?.let { it.groupValues[1].toInt() / 100f }
@@ -108,7 +110,14 @@ fun kemajuan(job: Job): Float? {
         val bagian = PERSEN_OLAH.find(job.note)?.let { it.groupValues[1].toInt() / 100f } ?: 0f
         return minOf(1f, (selesai + bagian) / total)
     }
-    return job.files.count { it.keadaan != "siap" }.toFloat() / total
+    val terkirim = job.files.count { it.keadaan != "siap" }
+    // Mesin lama tidak menulis persen file yang sedang dikirim: bar hanya menghitung file yang selesai.
+    // "upload 3+4/12" = dua file dikirim bersamaan, persennya milik keduanya.
+    val bagian = if (job.stage != "upload") null else PERSEN_UPLOAD.find(job.note)?.let { m ->
+        val (nomor, kirim, tunggu) = m.destructured
+        if (kirim.isEmpty()) tunggu.toInt() / 100f else (nomor.count { it == '+' } + 1) * kirim.toInt() / 100f
+    }
+    return minOf(1f, (terkirim + (bagian ?: 0f)) / total)
 }
 
 private val LAJU_TEKS = Regex("(\\d+(?:[.,]\\d+)?)\\s*(fps|[KMG]i?B/s)")
@@ -146,14 +155,22 @@ class PenghitungLaju(private val jendela: Long = 20_000) {
     }
 }
 
-enum class Kelompok(val judul: String) { MENUNGGU("Menunggu kamu"), BERJALAN("Berjalan"), ANTRE("Antre"), GAGAL("Gagal"), SELESAI("Selesai") }
+/** ENCODE dan UPLOAD adalah dua jalur yang bekerja bersamaan di VPS. */
+enum class Kelompok(val judul: String) { MENUNGGU("Menunggu kamu"), ENCODE("Encode"), UPLOAD("Upload ke IA"), GAGAL("Gagal"), SELESAI("Selesai") }
+
+private val TAHAP_UPLOAD = setOf("upload", "verifikasi", "catat", "bersihkan")
 
 fun kelompok(job: Job): Kelompok = when {
     job.stage == "selesai" -> Kelompok.SELESAI
     job.status == "gagal" -> Kelompok.GAGAL
-    job.status == "jalan" -> Kelompok.BERJALAN
     job.status == "menunggu" && (aksiDari(job) != null || !job.timer) -> Kelompok.MENUNGGU
-    else -> Kelompok.ANTRE // antre, dijeda, atau menunggu dicoba lagi
+    job.stage in TAHAP_UPLOAD -> Kelompok.UPLOAD
+    else -> Kelompok.ENCODE
+}
+
+/** Isi tiap bagian Remoter: yang sedang berjalan di atas, lalu menurut giliran (job lama dulu). */
+fun kelompokkan(jobs: List<Job>): Map<Kelompok, List<Job>> = jobs.groupBy(::kelompok).mapValues { (k, isi) ->
+    if (k == Kelompok.ENCODE || k == Kelompok.UPLOAD) isi.sortedWith(compareBy({ it.status != "jalan" }, { it.status == "jeda" }, { it.id })) else isi
 }
 
 /** Masih akan berubah sendiri tanpa tindakan pemakai. */

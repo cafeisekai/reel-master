@@ -42,6 +42,7 @@ import io.github.cafeisekai.reelmaster.jaringan.GalatServer
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import io.github.cafeisekai.reelmaster.pengaturan.Halaman
 import io.github.cafeisekai.reelmaster.ui.BarisKartu
+import io.github.cafeisekai.reelmaster.ui.BarisSaklar
 import io.github.cafeisekai.reelmaster.ui.JudulBagian
 import io.github.cafeisekai.reelmaster.ui.Kartu
 import io.github.cafeisekai.reelmaster.ui.Kosong
@@ -132,6 +133,44 @@ data class Contoh(val sibuk: Boolean = false, val gambar: ImageBitmap? = null, v
 
 private val DIMENSI = listOf("2D", "3D", "Real")
 
+/** Kecepatan encode yang bisa dipilih, dan perkiraan lamanya (detik) menurut jenis. Mesin lama tidak mengirimnya. */
+data class Kecepatan(
+    val pilihan: List<Int>, val preset: Map<String, Int>, val detik: Map<String, Map<Int, Long>>, val terukur: Map<String, Boolean>, val batas: Long,
+) {
+    companion object {
+        fun baca(o: JSONObject?): Kecepatan? {
+            val pilihan = o?.optJSONArray("pilihan")?.let { a -> (0 until a.length()).map(a::getInt) } ?: return null
+            fun <T> per(kunci: String, isi: (JSONObject, String) -> T) = o.optJSONObject(kunci)?.let { d -> d.keys().asSequence().associateWith { isi(d, it) } }.orEmpty()
+            return Kecepatan(
+                pilihan, per("preset") { d, k -> d.getInt(k) },
+                per("detik") { d, k -> d.getJSONObject(k).let { x -> x.keys().asSequence().associate { it.toInt() to x.getLong(it) } } },
+                per("terukur") { d, k -> d.getBoolean(k) }, o.optLong("saran_di_atas", Long.MAX_VALUE),
+            )
+        }
+    }
+
+    /** Saran memakai kecepatan lebih tinggi, atau null. Tidak pernah dipilihkan otomatis. */
+    fun saran(dim: String, dipilih: Int?): String? {
+        val lama = detik[dim].orEmpty()
+        val kini = dipilih ?: preset[dim] ?: return null
+        val cepat = pilihan.max()
+        val a = lama[kini] ?: return null
+        val b = lama[cepat] ?: return null
+        return if (kini < cepat && a > batas) "Lebih dari ${teksLama(batas)}. Kecepatan $cepat memangkasnya jadi sekitar ${teksLama(b)}, mutunya nyaris sama tetapi filenya bisa lebih besar." else null
+    }
+}
+
+/** "2 jam 5 menit", "40 menit", "kurang dari 1 menit". */
+fun teksLama(detik: Long): String {
+    val menit = (detik + 30) / 60
+    return when {
+        menit < 1 -> "kurang dari 1 menit"
+        menit < 60 -> "$menit menit"
+        menit % 60 == 0L -> "${menit / 60} jam"
+        else -> "${menit / 60} jam ${menit % 60} menit"
+    }
+}
+
 internal class KeadaanFormulir(val id: Int) {
     var berkas by mutableStateOf<List<BerkasForm>?>(null)
     var galatMuat by mutableStateOf<String?>(null)
@@ -145,6 +184,14 @@ internal class KeadaanFormulir(val id: Int) {
     var dasar by mutableStateOf("")
     var label by mutableStateOf(emptyMap<String, String>())
     var subs by mutableStateOf(emptyMap<String, Int>())
+    /** Sakelar "Jadikan satu playlist"; hanya berlaku bila [bisaPlaylist]. */
+    var playlist by mutableStateOf(true)
+    /** null = ikut preset. */
+    var kecepatan by mutableStateOf<Int?>(null)
+    var infoKecepatan by mutableStateOf<Kecepatan?>(null)
+    /** Mesin VPS lama belum mengenal isian ini. */
+    var mesinPlaylist by mutableStateOf(false)
+    val bisaPlaylist get() = (berkas?.size ?: 0) > 1 && dasar.isNotBlank()
 
     var pratinjau by mutableStateOf<Pratinjau?>(null)
     var galatNama by mutableStateOf<String?>(null)
@@ -170,8 +217,12 @@ internal class KeadaanFormulir(val id: Int) {
                 dim = simpan.optString("dim")
                 dasar = simpan.optString("base")
                 label = simpan.optJSONObject("labels")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty()
+                playlist = simpan.optBoolean("playlist", true)
+                kecepatan = simpan.optInt("kecepatan").takeIf { it > 0 }
                 subs = simpan.optJSONObject("subs")?.let { o -> o.keys().asSequence().associateWith { o.getInt(it) } }.orEmpty()
             }
+            mesinPlaylist = r.optBoolean("playlist")
+            infoKecepatan = Kecepatan.baca(r.optJSONObject("kecepatan"))
             berkas = r.optJSONArray("files").objek().map {
                 BerkasForm(it.getString("path"), it.optString("kind") == "video", it.optJSONArray("subs").teks())
             }
@@ -211,7 +262,8 @@ internal class KeadaanFormulir(val id: Int) {
         SimpananIsian.simpan(
             id,
             JSONObject().put("batch", batch).put("folder_id", folder).put("dim", dim).put("base", dasar)
-                .put("labels", JSONObject(label)).put("subs", JSONObject(subs)),
+                .put("labels", JSONObject(label)).put("subs", JSONObject(subs)).put("playlist", playlist)
+                .put("kecepatan", kecepatan ?: 0),
         )
     }
 
@@ -257,6 +309,8 @@ internal class KeadaanFormulir(val id: Int) {
         .put("batch", batch.trim()).put("folder_id", folder).put("dim", dim).put("base", dasar)
         .put("labels", JSONArray(labelDari(label).map { JSONObject().put("type", it.first).put("name", it.second) }))
         .put("subs", JSONObject(subs))
+        .apply { if (mesinPlaylist && bisaPlaylist) put("playlist", playlist) }
+        .apply { kecepatan?.takeIf { it in infoKecepatan?.pilihan.orEmpty() }?.let { put("kecepatan", it) } }
 
     fun kirim() {
         if (sibuk || kurang() != null) return
@@ -336,6 +390,9 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
                     for (d in DIMENSI) Chip(d, f.dim == d) { f.ubah { f.dim = d }; f.contoh = emptyMap() }
                 }
             }
+            f.infoKecepatan?.let { info ->
+                item("kecepatan") { PilihanKecepatan(f, info) }
+            }
             item("dasar") {
                 OutlinedTextField(
                     f.dasar, { v -> f.ubah { f.dasar = v } }, Modifier.fillMaxWidth(), singleLine = true,
@@ -348,6 +405,16 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
                 }
                 if (f.galatNama == null && p?.dasar != f.dasar) Keterangan("Menyiapkan pratinjau nama…")
                 if (p != null && p.bentrok.isNotEmpty()) Keterangan("Ada nama yang sudah digunakan.", salah = true)
+            }
+            if (f.bisaPlaylist) item("playlist") {
+                BarisSaklar(
+                    "Jadikan satu playlist", f.playlist && f.mesinPlaylist, 0, 1, aktif = f.mesinPlaylist,
+                    keterangan = when {
+                        !f.mesinPlaylist -> "Mesin VPS perlu diperbarui dulu. Tanpa itu, file tampil sendiri-sendiri di ReelOFF."
+                        f.playlist -> "Nomor part mengikuti urutan nama di bawah"
+                        else -> "File tampil sendiri-sendiri di ReelOFF"
+                    },
+                ) { nyala -> f.ubah { f.playlist = nyala } }
             }
             val p = f.pratinjau
             if (p != null) items(p.berkas, key = { "nama-${it.first}" }) { (path, nama) ->
@@ -404,6 +471,25 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
             }
         }
     }
+}
+
+@Composable
+private fun PilihanKecepatan(f: KeadaanFormulir, info: Kecepatan) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    JudulBagian("Kecepatan encode")
+    val preset = info.preset[f.dim]
+    val dipakai = f.kecepatan ?: preset
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        info.pilihan.forEach { n -> Chip(if (n == info.pilihan.min()) "$n (bawaan)" else "$n (lebih cepat)", dipakai == n) { f.ubah { f.kecepatan = n } } }
+        // Preset buatan sendiri boleh memakai angka lain.
+        if (preset != null && preset !in info.pilihan) Chip("$preset (preset)", f.kecepatan == null) { f.ubah { f.kecepatan = null } }
+    }
+    val lama = info.detik[f.dim]?.get(dipakai)
+    when {
+        f.dim.isEmpty() -> Keterangan("Pilih jenis dulu untuk melihat perkiraan lamanya.")
+        lama == 0L -> Keterangan("Video ini sudah AV1, jadi disalin tanpa encode.")
+        lama != null -> Keterangan("Perkiraan encode ${teksLama(lama)}" + if (info.terukur[f.dim] == true) "." else ". Masih kasar, lebih tepat setelah satu video ${f.dim} selesai.")
+    }
+    info.saran(f.dim, f.kecepatan)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
 }
 
 @Composable

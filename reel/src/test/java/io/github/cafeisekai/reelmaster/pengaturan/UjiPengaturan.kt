@@ -77,6 +77,7 @@ class UjiPengaturan : UjiLayar() {
         balas("GET /api/ytdlp", YTDLP)
         balas("GET /api/sources", SUMBER)
         balas("GET /api/profiles", PROFIL)
+        balas("GET /api/jalur", """{"upload":2,"maks":4,"titip":"pikpak:reel-titipan"}""")
         balas("GET /api/presets", preset())
         balas("GET /api/fonts", FONT)
     }.also { server = it }
@@ -365,7 +366,14 @@ class UjiPengaturan : UjiLayar() {
         layar.onNodeWithContentDescription("Kembali").performClick()
         klik("Upload")
         tunggu("Simpan profil")
+        tunggu("Upload bersamaan")
         potret("atur-upload")
+        s.balas("POST /api/jalur", """{"upload":3,"maks":4,"titip":"pikpak:reel-titipan"}""")
+        klik("3 file")
+        layar.tunggu { s.hitung("POST /api/jalur") == 1 }
+        assertEquals(3, s.badan("POST /api/jalur").getInt("upload"))
+        tunggu("Tersimpan. Berlaku untuk file berikutnya.")
+        layar.onNodeWithContentDescription("Tutup pesan").performClick()
         klik("Simpan profil")
         layar.tunggu { s.hitung("POST /api/profiles") == 1 }
         assertEquals(3, s.badan("POST /api/profiles").getJSONArray("profiles").length())

@@ -84,11 +84,11 @@ class UjiTambah : ServerUji() {
 }
 
 class UjiFormulir : ServerUji() {
-    private fun server(simpan: () -> MockResponse = { balas("""{"id":5}""") }) {
+    private fun server(playlist: Boolean = false, kecepatan: Boolean = false, simpan: () -> MockResponse = { balas("""{"id":5}""") }) {
         jawab = { m ->
             when (m.jalur) {
                 "/api/jobs/5/form" ->
-                    if (m.metode == "GET") balas("""{"batch":"awal","files":[{"path":"a.mkv","kind":"video","subs":["ind","eng"]},{"path":"b.jpg","kind":"image","subs":[]}]}""")
+                    if (m.metode == "GET") balas("""{"batch":"awal",${if (playlist) "\"playlist\":true," else ""}${if (kecepatan) "\"kecepatan\":{\"pilihan\":[8,10],\"preset\":{\"2D\":8}}," else ""}"files":[{"path":"a.mkv","kind":"video","subs":["ind","eng"]},{"path":"b.jpg","kind":"image","subs":[]}]}""")
                     else simpan()
                 "/api/jobs/5/names" -> balas("""{"files":[{"path":"a.mkv","name":"Judul.001.mp4"}],"clash":[]}""")
                 "/api/jobs/5/frame" -> balas("""{"image":"data:image/jpeg;base64,AAAA","missing_fonts":["Font X"]}""")
@@ -141,6 +141,43 @@ class UjiFormulir : ServerUji() {
         )
         sama("""{"base":"Judul"}""", masuk.last { it.jalur == "/api/jobs/5/names" }.badan)
         assertNull(SimpananIsian.ambil(5))
+    }
+
+    @Test
+    fun sakelar_playlist_bawaan_menyala_dan_diingat() = runBlocking {
+        pakaiKunci()
+        server(playlist = true)
+        val f = KeadaanFormulir(5)
+        f.muat()
+        assertEquals("tanpa nama dasar", false to false, f.bisaPlaylist to f.badan().has("playlist"))
+        f.ubah { f.dasar = "Judul" }
+        assertTrue(f.bisaPlaylist)
+        assertEquals(true, f.badan().getBoolean("playlist"))
+        f.ubah { f.playlist = false }
+        val lagi = KeadaanFormulir(5)
+        lagi.muat()
+        assertEquals(false, lagi.badan().getBoolean("playlist"))
+        f.berkas = f.berkas!!.take(1)
+        assertEquals("satu file", false, f.badan().has("playlist"))
+        SimpananIsian.hapus(5)
+    }
+
+    @Test
+    fun kecepatan_hanya_dikirim_bila_dipilih_dan_mesin_mengenalnya() = runBlocking {
+        pakaiKunci()
+        server(kecepatan = true)
+        val f = KeadaanFormulir(5)
+        f.muat()
+        assertEquals("bawaan ikut preset", false, f.badan().has("kecepatan"))
+        f.ubah { f.kecepatan = 10 }
+        val lagi = KeadaanFormulir(5)
+        lagi.muat()
+        assertEquals(10, lagi.badan().getInt("kecepatan"))
+        server()
+        val lama = KeadaanFormulir(5)
+        lama.muat()
+        assertEquals("mesin lama", false, lama.badan().has("kecepatan"))
+        SimpananIsian.hapus(5)
     }
 
     @Test

@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSI=$(tr -d '[:space:]' < versi)
 PAKET=io.github.cafeisekai.reelmaster
+AKHIRAN= # pra-rilis: nama versi berakhiran -uji dan kodenya satu di bawah versi stabil
+[ "${GITHUB_REF_NAME:-main}" = main ] || AKHIRAN=-uji
 # Sidik sertifikat penanda tangan ReelOFF; diisi setelah build pertama dibandingkan.
 SERTIFIKAT=$(cat alat/sertifikat.sha256 2>/dev/null || true)
 mkdir -p catatan keluaran/rilis keluaran/layar
@@ -39,9 +41,10 @@ bangun() {
   base64 -d <<<"$KEYSTORE_B64" > "$RUNNER_TEMP/kunci.jks"
   export KARCHIVER_KEYSTORE=$RUNNER_TEMP/kunci.jks KARCHIVER_STORE_PASSWORD=$KEYSTORE_PASSWORD \
     KARCHIVER_KEY_ALIAS=reeloff KARCHIVER_KEY_PASSWORD=$KEYSTORE_PASSWORD
+  [ -z "$AKHIRAN" ] || export REEL_PRARILIS=1
   catat apk "${G[@]}" :app:assembleRelease -Preel.abi=arm64-v8a
   rm -f "$RUNNER_TEMP/kunci.jks"
-  local apk=keluaran/rilis/Reel-Master-v$VERSI.apk
+  local apk=keluaran/rilis/Reel-Master-v$VERSI$AKHIRAN.apk
   cp app/build/outputs/apk/release/app-release.apk "$apk"
   periksa "$apk"
   python3 alat/latest_json.py "$apk" "$VERSI" "$KODE" "$PAKET" > keluaran/rilis/latest.json
@@ -51,10 +54,10 @@ bangun() {
 periksa() { # tanda tangan, paket, versi, ABI
   local b; b=$(bt)
   "$b/apksigner" verify --print-certs "$1" | tee catatan/sertifikat.txt
-  IFS=. read -r a m t <<<"$VERSI"; KODE=$((a * 10000 + m * 100 + t))
+  IFS=. read -r a m t <<<"$VERSI"; KODE=$((a * 10000 + m * 100 + t)); [ -z "$AKHIRAN" ] || KODE=$((KODE - 1))
   "$b/aapt2" dump badging "$1" > catatan/badging.txt
   grep -E "^package|targetSdk|native-code" catatan/badging.txt
-  grep -q "name='$PAKET' versionCode='$KODE' versionName='$VERSI'" catatan/badging.txt
+  grep -q "name='$PAKET' versionCode='$KODE' versionName='$VERSI$AKHIRAN'" catatan/badging.txt
   if [ -n "$SERTIFIKAT" ]; then grep -qi "$SERTIFIKAT" catatan/sertifikat.txt || { echo 'Tanda tangan berbeda dari ReelOFF'; exit 1; }; fi
 }
 
@@ -72,12 +75,12 @@ bangun_debug() { # APK uji, lalu APK yang sama dengan versi lebih baru untuk men
 layar() { catat layar bash alat/layar.sh; }
 
 terbit() {
-  local apk=keluaran/rilis/Reel-Master-v$VERSI.apk sha
+  local apk=keluaran/rilis/Reel-Master-v$VERSI$AKHIRAN.apk sha
   sha=$(sha256sum "$apk" | cut -d' ' -f1)
   grep -q "$sha" keluaran/rilis/latest.json
   if [ "$GITHUB_REF_NAME" != main ]; then
     gh release delete uji --yes --cleanup-tag 2>/dev/null || true
-    buat() { gh release create uji "$apk" --prerelease --latest=false --title "Reel Master uji ($VERSI)" \
+    buat() { gh release create uji "$apk" --prerelease --latest=false --title "Reel Master uji ($VERSI$AKHIRAN)" \
       --notes "APK uji dari commit ${GITHUB_SHA::7}, ditimpa setiap ada perubahan. SHA-256: \`$sha\`" "$@"; }
     buat --target "$GITHUB_SHA" || { gh release delete uji --yes 2>/dev/null || true; buat; }
   elif gh release view "v$VERSI" >/dev/null 2>&1; then
