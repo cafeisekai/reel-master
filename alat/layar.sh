@@ -7,6 +7,7 @@ adb install -r -g keluaran/uji/lama.apk
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell cmd uimode night yes
 adb shell wm size 1080x2400; adb shell wm density 440
+adb shell settings put global hide_error_dialogs 1 # launcher emulator sering macet; aplikasi sendiri diperiksa lewat logcat
 adb logcat -c
 potret() { sleep "${2:-3}"; adb exec-out screencap -p > "$O/$1.png"; adb shell pidof $P >/dev/null || { echo "MATI di $1"; adb logcat -d -t 500 | grep -E "AndroidRuntime|FATAL" -A30; exit 1; }; }
 # Letak tengah elemen menurut teks atau keterangannya; kosong bila tidak tampak.
@@ -63,6 +64,7 @@ adb shell input keyevent HOME; sleep 2; adb shell am start -W -n $UTAMA; potret 
 # Kunci Admin tidak boleh muncul di log.
 adb logcat -d > catatan/logcat.txt
 if grep -q "kunci-tiruan-" catatan/logcat.txt; then echo "KUNCI BOCOR DI LOG"; grep -n "kunci-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
+if grep -E "ANR in $P|FATAL EXCEPTION" catatan/logcat.txt; then grep -A25 "FATAL EXCEPTION" catatan/logcat.txt | head -60; exit 1; fi
 # Uji bawaan KArchiver di perangkat.
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am force-stop $P

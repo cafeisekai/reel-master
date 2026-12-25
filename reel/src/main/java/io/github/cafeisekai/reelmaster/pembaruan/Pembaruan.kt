@@ -41,7 +41,8 @@ object Pembaruan {
                 get() = sp.getString("isi", null)
                 set(v) = sp.edit { putString("isi", v) }
         }
-        return AlurPembaruan(Reel.jaringan.klien, Reel.setelan.alamatRilis.nilai.takeIf { BuildConfig.DEBUG && it.isNotEmpty() } ?: MANIFES, File(k.filesDir, "pembaruan"), PemasangAndroid(k), simpanan)
+        return AlurPembaruan(Reel.jaringan.klien, Reel.setelan.alamatRilis.nilai.takeIf { BuildConfig.DEBUG && it.isNotEmpty() } ?: MANIFES, File(k.filesDir, "pembaruan"), PemasangAndroid(k), simpanan,
+            alamatSah = { it.startsWith("https://") || (BuildConfig.DEBUG && it.startsWith("http://localhost:")) })
     }
 
     val tampilan: StateFlow<Tampilan> get() = alur.tampilan
