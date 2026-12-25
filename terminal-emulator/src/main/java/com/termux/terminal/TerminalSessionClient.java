@@ -14,8 +14,6 @@ public interface TerminalSessionClient {
 
     void onTitleChanged(@NonNull TerminalSession changedSession);
 
-    void onSessionFinished(@NonNull TerminalSession finishedSession);
-
     void onCopyTextToClipboard(@NonNull TerminalSession session, String text);
 
     void onPasteTextFromClipboard(@Nullable TerminalSession session);
@@ -25,8 +23,6 @@ public interface TerminalSessionClient {
     void onColorsChanged(@NonNull TerminalSession session);
 
     void onTerminalCursorStateChange(boolean state);
-
-    void setTerminalShellPid(@NonNull TerminalSession session, int pid);
 
 
 
