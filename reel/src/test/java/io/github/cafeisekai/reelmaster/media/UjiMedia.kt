@@ -1,0 +1,479 @@
+package io.github.cafeisekai.reelmaster.media
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.Tab
+import io.github.cafeisekai.reelmaster.UjiLayar
+import io.github.cafeisekai.reelmaster.jaringan.Jaringan
+import android.os.Looper
+import kotlinx.coroutines.Dispatchers
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Collections
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okio.Buffer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+private fun gambar(warna: Int): ByteArray {
+    val b = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
+    Canvas(b).apply {
+        drawColor(warna)
+        drawCircle(110f, 50f, 34f, Paint().apply { color = 0x66ffffff })
+        drawRect(0f, 110f, 160f, 160f, Paint().apply { color = 0x55000000 })
+    }
+    return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+}
+
+@Config(qualifiers = "w360dp-h740dp-xhdpi")
+class UjiMedia : UjiLayar() {
+    private val server = MockWebServer()
+    private lateinit var alamat: String
+    private lateinit var vm: MediaVm
+    /** (jalur, badan) tiap POST. */
+    private val kiriman = Collections.synchronizedList(mutableListOf<Pair<String, JSONObject>>())
+    @Volatile private var luring = false
+    @Volatile private var balasPost: (String, JSONObject) -> Pair<Int, String> = { jalur, b ->
+        200 to if (jalur == "/v1/creator") """{"media":12,"dry":${b.optBoolean("dry")}}""" else "{}"
+    }
+
+    // Dibuat di thread uji: pustaka grafis Robolectric tidak bisa dimulai dari thread server.
+    private lateinit var gambarContoh: List<ByteArray>
+
+    private fun data(): String {
+        val isi = mutableListOf<String>()
+        isi += """{"t":"folder","id":"f1","parent_id":"","name":"Liburan"}"""
+        isi += """{"t":"folder","id":"f2","parent_id":"","name":"Arsip Lama"}"""
+        isi += """{"t":"folder","id":"f3","parent_id":"f1","name":"Pantai"}"""
+        listOf("country" to "Indonesia", "actor" to "Studio Contoh", "actor" to "Kreator Dua", "character" to "Tokoh A", "tag" to "pantai", "tag" to "malam")
+            .forEachIndexed { i, (jenis, nama) -> isi += """{"t":"label","id":${i + 1},"type":"$jenis","name":"$nama","avatar":${if (i == 1) "\"0011223344556677\"" else "null"}}""" }
+        val nama = listOf("Contoh Klip 2.mp4", "Contoh Klip 10.mp4", "Matahari terbenam.jpg", "Rekaman panjang sekali dengan judul yang tidak muat satu baris.mp4", "Gerak.gif", "Taman kota.jpg")
+        val label = listOf("1,2,5", "2,5", "1", "3,4", "6", "")
+        nama.forEachIndexed { i, n ->
+            val video = n.endsWith("mp4")
+            isi += """{"t":"media","id":"m$i","folder_id":"","name":"$n","kind":"${if (video) "video" else "image"}","dim":"${listOf("2D", "3D", "Real")[i % 3]}",
+                "item":"i","file":"m$i.${n.substringAfterLast('.')}","animated":${if (n.endsWith("gif")) 1 else 0},"width":1280,"height":720,
+                "duration_ms":${if (video) 65000 * (i + 1) else "null"},"size":${1_500_000 * (i + 1)},"created_at":${1_760_000_000 + i},"labels":[${label[i]}]}"""
+        }
+        return """{"head":3,"base":"$alamat/ia","more":false,"next":{"rev":3,"id":"m:m5"},"items":[${isi.joinToString(",")}]}"""
+    }
+
+    @Before
+    fun nyala() {
+        File(Reel.app.filesDir, "media_katalog.json").delete()
+        Reel.kemudi.sembunyikanBilah = false
+        gambarContoh = listOf(0xff3d5a80, 0xff8a5a44, 0xff2a7f62, 0xff6d597a, 0xffb56576, 0xff457b9d).map { gambar(it.toInt()) }
+        Gambar.dekode = Dispatchers.Main
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val jalur = request.url.encodedPath
+                if (request.method == "POST") {
+                    val badan = JSONObject(request.body!!.utf8())
+                    kiriman += jalur to badan
+                    val (kode, isi) = balasPost(jalur, badan)
+                    return MockResponse(code = kode, body = isi)
+                }
+                if (jalur == "/v1/sync") return if (luring) MockResponse(code = 500, body = "{}") else MockResponse(body = data())
+                val n = Regex("\\d+").find(jalur.substringAfterLast('/').ifEmpty { "0" })?.value?.toIntOrNull() ?: 1
+                return MockResponse.Builder().addHeader("Content-Type", "image/png").body(Buffer().write(gambarContoh[n % gambarContoh.size])).build()
+            }
+        }
+        server.start()
+        alamat = server.url("/").toString().trimEnd('/')
+        Reel.setelan.alamatWorker.atur(alamat)
+        Reel.brankas.simpan(Jaringan.KUNCI_ADMIN, "k".repeat(40))
+    }
+
+    @After
+    fun mati() = server.close()
+
+    private fun buka() {
+        pasang {
+            vm = viewModel { MediaVm() }
+            LayarMedia {}
+        }
+    }
+
+    private fun tunggu(syarat: () -> Boolean) = layar.waitUntil(15_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        syarat()
+    }
+
+    /**
+     * Kursor isian di dalam dialog membuat Compose tidak pernah "diam" di Robolectric: jam dijalankan manual, dialog
+     * hanya dipotret (tidak bisa diketik dari uji), dan simpannya dipanggil langsung ke [MediaVm].
+     */
+    private fun potretDialogTeks(nama: String, buka: () -> Unit) {
+        layar.mainClock.autoAdvance = false
+        buka()
+        layar.mainClock.advanceTimeBy(1_000)
+        captureScreenRoboImage("build/potret/$nama.png")
+        layar.runOnUiThread { vm.tutup() }
+        layar.mainClock.advanceTimeBy(1_000)
+        layar.mainClock.autoAdvance = true
+        layar.waitForIdle()
+    }
+
+    private fun tungguTeks(teks: String) = tunggu { layar.onAllNodesWithText(teks, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun muat() {
+        buka()
+        tungguTeks("Contoh Klip 2.mp4")
+        jeda()
+    }
+
+    /** Beri waktu gambar kecil termuat sebelum dipotret. */
+    private fun jeda() {
+        repeat(6) {
+            Thread.sleep(150)
+            layar.waitForIdle()
+        }
+    }
+
+    private fun ket(teks: String): SemanticsNodeInteraction = layar.onNodeWithContentDescription(teks)
+    private fun teks(t: String): SemanticsNodeInteraction = layar.onNodeWithText(t)
+
+    private fun kirimanKe(jalur: String): List<JSONObject> {
+        tunggu { kiriman.any { it.first == jalur } }
+        tunggu { !vm.sibuk }
+        return kiriman.filter { it.first == jalur }.map { it.second }
+    }
+
+    private fun tahan(nama: String) = teks(nama).performTouchInput { longClick() }
+
+    private fun JSONArray.teks() = (0 until length()).map { getString(it) }
+
+    private fun daftar() {
+        vm.gantiKisi(false)
+        layar.waitForIdle()
+    }
+
+    @Test
+    fun tanpa_kunci_tidak_menghubungi_server() {
+        Reel.brankas.simpan(Jaringan.KUNCI_ADMIN, "")
+        buka()
+        teks("Belum ada kunci Admin").assertExists()
+        potret("media_tanpa_kunci")
+        assertEquals(0, server.requestCount)
+        teks("Isi kunci Admin").performClick()
+        assertEquals(Tab.PENGATURAN, Reel.kemudi.tab)
+        Reel.kemudi.ke(Tab.FILE)
+    }
+
+    @Test
+    fun kisi_daftar_dan_penjelajahan() {
+        muat()
+        potret("media_kisi")
+        daftar()
+        jeda()
+        potret("media_daftar")
+        teks("Liburan").performClick()
+        teks("Pantai").assertExists()
+        potret("media_folder")
+        layar.onNodeWithText("Media ReelOFF").performClick()
+        teks("Arsip Lama").assertExists()
+        layar.onNode(hasSetTextAction()).performTextInput("studio")
+        tunggu { layar.onAllNodesWithText("Arsip Lama").fetchSemanticsNodes().isEmpty() }
+        teks("Contoh Klip 10.mp4").assertExists()
+        // Pilihan tampilan diingat.
+        assertEquals(false, Reel.setelan.sp.getBoolean("media_kisi", true))
+    }
+
+    @Test
+    fun tersimpan_tampil_saat_luring() {
+        muat()
+        val berkas = File(Reel.app.filesDir, "media_katalog.json")
+        tunggu { berkas.exists() }
+        luring = true
+        vm.segarkan()
+        tungguTeks("Yang tampil adalah daftar tersimpan.")
+        teks("Contoh Klip 2.mp4").assertExists()
+        daftar()
+        jeda()
+        potret("media_luring")
+        assertEquals(6, muatDb(berkas).media.size)
+    }
+
+    @Test
+    fun pilih_lalu_hapus_dengan_konfirmasi() {
+        muat()
+        tahan("Contoh Klip 2.mp4")
+        teks("Contoh Klip 10.mp4").performClick()
+        teks("2 dipilih").assertExists()
+        assertTrue(Reel.kemudi.sembunyikanBilah)
+        jeda()
+        potret("media_pilih")
+        ket("Hapus").performClick()
+        teks("Hapus 2 media?").assertExists()
+        layar.onNodeWithText("Internet Archive tidak ikut terhapus", substring = true).assertExists()
+        potretSemua("media_hapus")
+        teks("Hapus").performClick()
+        val b = kirimanKe("/v1/delete").single()
+        assertEquals(listOf("m0", "m1"), b.getJSONArray("ids").teks().sorted())
+        tunggu { vm.pilih.isEmpty() }
+        assertEquals(false, Reel.kemudi.sembunyikanBilah)
+        tungguTeks("2 media dihapus")
+    }
+
+    @Test
+    fun ganti_nama_satuan() {
+        muat()
+        tahan("Contoh Klip 2.mp4")
+        potretDialogTeks("media_nama_satu") { ket("Ganti nama").performClick() }
+        layar.runOnUiThread { vm.gantiNama("m0", "Pagi hari.mp4") }
+        val b = kirimanKe("/v1/rename").single().getJSONArray("items").getJSONObject(0)
+        assertEquals("m0", b.getString("id"))
+        assertEquals("Pagi hari.mp4", b.getString("name"))
+        tunggu { vm.pilih.isEmpty() }
+    }
+
+    @Test
+    fun ganti_nama_massal_dengan_pratinjau_dan_galat_server() {
+        balasPost = { _, _ -> 409 to """{"error":"Nama sudah digunakan","conflicts":["Seri.001.mp4"]}""" }
+        muat()
+        tahan("Contoh Klip 10.mp4")
+        teks("Contoh Klip 2.mp4").performClick()
+        ket("Ganti nama").performClick()
+        layar.onNode(hasSetTextAction() and hasText("Judul playlist")).performTextInput("Seri")
+        teks("→ Seri.Part-01.mp4").assertExists()
+        teks("Judul.001").performClick()
+        teks("→ Seri.002.mp4").assertExists()
+        potretSemua("media_nama_massal")
+        layar.onNode(androidx.compose.ui.test.hasClickAction() and hasText("Ganti nama")).performClick()
+        val b = kirimanKe("/v1/rename").single()
+        assertEquals("Seri", b.getJSONObject("playlist").getString("title"))
+        assertEquals("number", b.getJSONObject("playlist").getString("style"))
+        assertEquals(setOf("m0", "m1"), b.getJSONArray("ids").teks().toSet())
+        // Gagal: lembar tetap terbuka dengan alasannya.
+        tungguTeks("Nama sudah digunakan: Seri.001.mp4")
+        assertNotNull(vm.jendela)
+    }
+
+    @Test
+    fun label_massal_hanya_mengirim_yang_diubah() {
+        muat()
+        tahan("Contoh Klip 2.mp4")
+        teks("Contoh Klip 10.mp4").performClick()
+        ket("Atur label").performClick()
+        teks("Indonesia · sebagian").assertExists()
+        jeda()
+        potretSemua("media_label")
+        teks("Studio Contoh").performClick()
+        layar.onNode(hasSetTextAction() and hasText("Tambah negara baru")).performTextInput("Jepang")
+        ket("Tambah negara").performClick()
+        teks("Simpan 2 perubahan").performClick()
+        val b = kirimanKe("/v1/label").single()
+        assertEquals(setOf("m0", "m1"), b.getJSONArray("ids").teks().toSet())
+        assertEquals("Jepang", b.getJSONArray("add").getJSONObject(0).getString("name"))
+        assertEquals("country", b.getJSONArray("add").getJSONObject(0).getString("type"))
+        assertEquals("Studio Contoh", b.getJSONArray("remove").getJSONObject(0).getString("name"))
+        assertEquals(1, b.getJSONArray("remove").length())
+    }
+
+    @Test
+    fun saringan_folder_baru_dan_pindah() {
+        muat()
+        ket("Urutkan dan saring").performClick()
+        teks("Urutkan dan saring").assertExists()
+        potretSemua("media_saring")
+        teks("Gambar").performClick()
+        teks("Terbaru dulu").assertDoesNotExist()
+        teks("Tanggal").performClick()
+        teks("Terbaru dulu").assertExists()
+        vm.tutup()
+        layar.waitForIdle()
+        assertEquals(Saring(jenis = setOf("image")), vm.saring)
+        teks("Contoh Klip 2.mp4").assertDoesNotExist()
+        jeda()
+        potret("media_tersaring")
+        vm.saring = Saring()
+
+        layar.mainClock.autoAdvance = false
+        potretDialogTeks("media_folder_baru") { ket("Folder baru").performClick() }
+        layar.runOnUiThread { vm.folderBaru("Koleksi") }
+        val f = kirimanKe("/v1/folders").single()
+        assertEquals("create", f.getString("action"))
+        assertEquals("Koleksi", f.getString("name"))
+        assertEquals("", f.getString("parent_id"))
+        tungguTeks("Folder dibuat")
+
+        tahan("Contoh Klip 2.mp4")
+        ket("Pindahkan").performClick()
+        teks("Media ReelOFF (paling atas)").assertExists()
+        potretSemua("media_pindah")
+        layar.onNode(hasText("Pantai") and androidx.compose.ui.test.hasClickAction()).performClick()
+        val p = kirimanKe("/v1/move").single()
+        assertEquals("f3", p.getString("folder_id"))
+        assertEquals(listOf("m0"), p.getJSONArray("ids").teks())
+    }
+
+    @Test
+    fun menu_folder_dan_kunci_salah() {
+        balasPost = { _, _ -> 401 to """{"error":"Kunci salah"}""" }
+        muat()
+        daftar()
+        ket("Menu folder Liburan").performClick()
+        teks("Hapus (kosongkan dulu)").assertExists()
+        potretSemua("media_menu_folder")
+        potretDialogTeks("media_nama_folder") { teks("Ganti nama").performClick() }
+        layar.runOnUiThread { vm.gantiNamaFolder("f1", "Cuti") }
+        val b = kirimanKe("/v1/folders").single()
+        assertEquals("update", b.getString("action"))
+        assertEquals("f1", b.getString("id"))
+        tungguTeks("Kunci Admin salah")
+        teks("Pengaturan").performClick()
+        tunggu { Reel.kemudi.tab == Tab.PENGATURAN }
+        Reel.kemudi.ke(Tab.FILE)
+    }
+
+    @Test
+    fun penampil_gambar_dan_video() {
+        muat()
+        teks("Matahari terbenam.jpg").performClick()
+        ket("Tutup").assertExists()
+        assertTrue(Reel.kemudi.sembunyikanBilah)
+        jeda()
+        potret("media_penampil_gambar")
+        ket("Info").performClick()
+        teks("1280×720").assertExists()
+        potretSemua("media_info")
+        vm.tutup()
+        ket("Tutup").performClick()
+        teks("Contoh Klip 2.mp4").performClick()
+        tungguTeks("1 dari 6")
+        potret("media_penampil_video")
+        ket("Tutup").performClick()
+        layar.waitForIdle()
+        assertEquals(false, Reel.kemudi.sembunyikanBilah)
+    }
+
+    @Test
+    fun kreator_manager_gabung_hapus_dan_nama_kembar() {
+        balasPost = { _, b ->
+            when {
+                b.optString("action") == "rename" -> 409 to """{"error":"Nama sudah digunakan","id":2,"name":"Studio Contoh"}"""
+                else -> 200 to """{"media":2,"dry":${b.optBoolean("dry")}}"""
+            }
+        }
+        muat()
+        ket("Menu").performClick()
+        teks("Kreator Manager").performClick()
+        teks("Studio Contoh").assertExists()
+        jeda()
+        potret("media_kreator")
+
+        ket("Menu Kreator Dua").performClick()
+        potretSemua("media_kreator_menu")
+        potretDialogTeks("media_kreator_nama") { teks("Ganti nama").performClick() }
+        layar.runOnUiThread { vm.gantiNamaKreator(3, "studio contoh") }
+        // Nama kembar menawarkan gabung, dengan hitungan dari server.
+        tungguTeks("2 media pindah dari \"Kreator Dua\" ke \"Studio Contoh\"")
+        potretSemua("media_kreator_gabung")
+        teks("Gabungkan").performClick()
+        tunggu { kiriman.size == 3 && !vm.sibuk }
+        val gabung = kiriman.map { it.second }
+        assertEquals("rename", gabung[0].getString("action"))
+        assertTrue(gabung[1].getBoolean("dry"))
+        assertEquals(false, gabung[2].has("dry"))
+        assertEquals(3, gabung[2].getInt("id"))
+        assertEquals(2, gabung[2].getInt("into"))
+
+        kiriman.clear()
+        tahan("Kreator Dua")
+        teks("Studio Contoh").performClick()
+        ket("Hapus kreator").performClick()
+        tungguTeks("2 media yang terdampak tetap ada")
+        potretSemua("media_kreator_hapus")
+        teks("Hapus").performClick()
+        tunggu { kiriman.size == 2 && !vm.sibuk }
+        assertTrue(kiriman[0].second.getBoolean("dry"))
+        assertEquals("delete", kiriman[1].second.getString("action"))
+        assertEquals(false, kiriman[1].second.has("dry"))
+        assertEquals(setOf(2, 3), kiriman[1].second.getJSONArray("ids").let { setOf(it.getInt(0), it.getInt(1)) })
+    }
+
+    @Test
+    fun ketuk_kreator_menyaring_dan_server_lama() {
+        balasPost = { _, _ -> 404 to """{"error":"Alamat tidak ada"}""" }
+        muat()
+        vm.tempat = Tempat.Kreator
+        layar.waitForIdle()
+        ket("Menu Studio Contoh").performClick()
+        teks("Hapus").performClick()
+        tungguTeks("Server perlu diperbarui")
+        potretSemua("media_server_lama")
+        vm.tutup()
+        teks("Studio Contoh").performClick()
+        teks("2 media").assertExists()
+        teks("Matahari terbenam.jpg").assertDoesNotExist()
+        jeda()
+        potret("media_milik_kreator")
+        ket("Kembali").performClick()
+        teks("Urut nama").assertExists()
+    }
+
+    @Test
+    fun foto_dikirim_dan_dihapus() {
+        muat()
+        val g = Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff2a7f62.toInt()) }
+        Canvas(g).drawCircle(300f, 200f, 120f, Paint().apply { color = 0xffe9c46a.toInt() })
+        vm.tempat = Tempat.Potong(2, g)
+        layar.waitForIdle()
+        potret("media_potong")
+        teks("Simpan foto").performScrollTo().performClick()
+        val b = kirimanKe("/v1/avatar").single()
+        assertEquals(2, b.getInt("label_id"))
+        val jpeg = java.util.Base64.getDecoder().decode(b.getString("data"))
+        assertTrue(jpeg.size < MAKS_FOTO)
+        val hasil = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+        assertEquals(256, hasil.width)
+        assertEquals(256, hasil.height)
+        tunggu { vm.tempat == Tempat.Kreator }
+        kiriman.clear()
+        ket("Menu Studio Contoh").performClick()
+        teks("Hapus foto").performClick()
+        teks("Hapus").performClick()
+        assertTrue(kirimanKe("/v1/avatar").single().isNull("data"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.3f)
+    fun huruf_besar() {
+        muat()
+        potret("media_besar_kisi")
+        tahan("Contoh Klip 2.mp4")
+        jeda()
+        potret("media_besar_pilih")
+        vm.pilih = emptySet()
+        daftar()
+        jeda()
+        potret("media_besar_daftar")
+    }
+}
