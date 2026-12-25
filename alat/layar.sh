@@ -9,20 +9,30 @@ adb shell cmd uimode night yes
 adb shell wm size 1080x2400; adb shell wm density 440
 adb logcat -c
 potret() { sleep "${2:-3}"; adb exec-out screencap -p > "$O/$1.png"; adb shell pidof $P >/dev/null || { echo "MATI di $1"; adb logcat -d -t 500 | grep -E "AndroidRuntime|FATAL" -A30; exit 1; }; }
-# Ketuk elemen menurut teks atau keterangannya.
-ketuk() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-  local b; b=$(adb shell cat /sdcard/ui.xml | python3 -c "
+# Letak tengah elemen menurut teks atau keterangannya; kosong bila tidak tampak.
+letak() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml | python3 -c "
 import re,sys
-t=sys.argv[1]; s=sys.stdin.read()
-for m in re.finditer(r'<node[^>]*>',s):
+t=sys.argv[1]; r=()
+for m in re.finditer(r'<node[^>]*>',sys.stdin.read()):
     n=m[0]
     if f'text=\"{t}\"' in n or f'content-desc=\"{t}\"' in n:
-        x=list(map(int,re.findall(r'\d+',re.search(r'bounds=\"([^\"]+)\"',n)[1]))); c=((x[0]+x[2])//2,(x[1]+x[3])//2)
-        r=c
-print(*r)" "$1") || { echo "TIDAK KETEMU: $1"; adb exec-out screencap -p > "$O/hilang.png"; exit 1; }
-  # shellcheck disable=SC2086
-  adb shell input tap $b
+        x=list(map(int,re.findall(r'\d+',re.search(r'bounds=\"([^\"]+)\"',n)[1]))); r=((x[0]+x[2])//2,(x[1]+x[3])//2)
+print(*r)" "$1"
+}
+# Ketuk elemen; gulir ke bawah bila belum tampak.
+ketuk() {
+  local b
+  for _ in 1 2 3 4 5; do
+    b=$(letak "$1")
+    if [ -n "$b" ]; then
+      # shellcheck disable=SC2086
+      adb shell input tap $b; return 0
+    fi
+    adb shell input swipe 540 1500 540 900 300; sleep 1
+  done
+  echo "TIDAK KETEMU: $1"; adb exec-out screencap -p > "$O/hilang.png"; exit 1
 }
 python3 alat/server_tiruan.py 8088 > catatan/server-tiruan.log 2>&1 &
 trap 'kill %1' EXIT
@@ -74,7 +84,11 @@ ketuk "Pasang"; sleep 8; potret 22-dialog-sistem
 adb shell input keyevent BACK; sleep 5; potret 23-dibatalkan
 ketuk "Pasang lagi"; sleep 8; potret 24-dialog-lagi
 [ "$(unduhan)" = "$A" ] || { echo "MENGUNDUH ULANG"; exit 1; }
-ketuk_salah_satu() { for t in "$@"; do (ketuk "$t") >/dev/null 2>&1 && return 0; done; return 1; }
+ketuk_salah_satu() {
+  local t b
+  for t in "$@"; do b=$(letak "$t"); if [ -n "$b" ]; then adb shell input tap $b; return 0; fi; done
+  return 1
+}
 ketuk_salah_satu Update UPDATE Perbarui Install INSTALL || echo "tombol sistem tidak ketemu"
 for _ in $(seq 20); do adb shell dumpsys package $P | grep -q versionName=99.0.0 && break; sleep 2; done
 adb shell dumpsys package $P | grep -m1 versionName

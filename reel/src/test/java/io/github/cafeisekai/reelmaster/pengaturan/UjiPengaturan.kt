@@ -340,6 +340,8 @@ class UjiPengaturan : UjiLayar() {
         layar.onNodeWithText("Simpan").performScrollTo().assertIsEnabled().performClick()
         layar.tunggu { s.hitung("POST /api/ytdlp") == 1 }
         assertEquals(720, s.badan("POST /api/ytdlp").getInt("tinggi_maks"))
+        // Tombolnya mati selama penyimpanan masih berjalan.
+        layar.tunggu { layar.onAllNodes(hasText("Perbarui yt-dlp") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         klik("Perbarui yt-dlp")
         tunggu("yt-dlp sekarang versi 2026.12.20.")
     }
