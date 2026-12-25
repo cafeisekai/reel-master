@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bridge_check_space">Periksa ruang</string>
+    <string name="bridge_checking">Memeriksa ZIP dan tujuan…</string>
+    <string name="bridge_choose_folder">Pilih folder lain</string>
+    <string name="bridge_back">Kembali</string>
+    <string name="bridge_refresh">Periksa lagi</string>
+    <string name="bridge_unsupported">Tidak ada perkiraan. Gunakan ZIP lokal satu volume tanpa enkripsi dan folder yang bisa diakses langsung. Sebagian tata letak ZIP tidak didukung.</string>
+    <string name="bridge_empty_folder">Pilih folder kosong atau folder baru. Item yang sudah ada tidak dihitung sebagai ruang kosong.</string>
+    <string name="bridge_stale">Perkiraan sudah kedaluwarsa atau file berubah. Periksa lagi.</string>
+    <string name="bridge_required">Perkiraan kebutuhan: %1$s</string>
+    <string name="bridge_reserve">Termasuk cadangan %1$s</string>
+    <string name="bridge_available">Tersedia: %1$s</string>
+    <string name="bridge_shortfall">Kurang sekitar %1$s termasuk cadangan</string>
+    <string name="bridge_advisory">Berdasarkan ukuran yang dilaporkan. Tidak ada ruang yang dicadangkan dan ZIP tidak diubah. Ekstraksi tetap bisa gagal.</string>
+    <string name="bridge_bytes">B</string>
+    <string name="bridge_kib">KiB</string>
+    <string name="bridge_mib">MiB</string>
+    <string name="bridge_gib">GiB</string>
+    <string name="bridge_tib">TiB</string>
+</resources>

@@ -1,0 +1,95 @@
+<resources>
+    <string name="archive_update_failed">Arsip tidak bisa diperbarui</string>
+    <string name="archive_invalid_name">Nama tidak valid</string>
+    <string name="archive_invalid_date">Tanggal tidak valid</string>
+    <string name="archive_invalid_permissions">Izin tidak valid</string>
+    <string name="archive_extract_entries_failed">Entri tidak bisa diekstrak</string>
+    <string name="archive_extract_archive_failed">Arsip tidak bisa diekstrak</string>
+    <string name="archive_nothing_to_share">Tidak ada yang dibagikan</string>
+    <string name="archive_cannot_share">Tidak bisa dibagikan</string>
+    <string name="archive_cannot_open_with">Tidak bisa dibuka dengan aplikasi ini</string>
+    <string name="archive_nested_extract_to_open">Ekstrak arsip di dalamnya untuk membukanya</string>
+    <string name="archive_selection_changed">Pilihan berubah</string>
+    <string name="archive_nothing_to_compress">Tidak ada yang bisa dikompres</string>
+    <string name="archive_add_files">Tambah file</string>
+    <string name="archive_dismiss">Tutup</string>
+    <string name="archive_read_only">Arsip hanya-baca</string>
+    <string name="archive_empty_folder">Folder kosong</string>
+    <string name="archive_copy">Salin</string>
+    <string name="archive_extract">Ekstrak</string>
+    <string name="archive_more_actions">Tindakan lainnya</string>
+    <string name="archive_extract_here">Ekstrak di sini</string>
+    <string name="archive_choose_folder">Pilih folder</string>
+    <string name="archive_cannot_be_undone">Ini tidak bisa diurungkan.</string>
+    <string name="archive_delete">Hapus</string>
+    <string name="archive_cancel">Batal</string>
+    <string name="archive_compress_title">Kompres ke arsip</string>
+    <string name="archive_name_label">Nama arsip</string>
+    <string name="archive_zip">ZIP</string>
+    <string name="archive_7z">7Z</string>
+    <string name="archive_password_optional">Sandi (opsional)</string>
+    <string name="archive_will_be_created">Akan dibuat: %1$s</string>
+    <string name="archive_compress_action">Kompres</string>
+    <string name="archive_default_base">arsip</string>
+    <string name="archive_default_name_pattern">%1$s-arsip.zip</string>
+    <string name="archive_processes_title">Proses</string>
+    <string name="archive_back">Kembali</string>
+    <string name="archive_clear_finished">Bersihkan yang selesai</string>
+    <string name="archive_section_active">Aktif</string>
+    <string name="archive_section_finished">Selesai</string>
+    <string name="archive_status_running">Berjalan</string>
+    <string name="archive_status_queued">Dalam antrean</string>
+    <string name="archive_status_done">Selesai</string>
+    <string name="archive_status_failed">Gagal</string>
+    <string name="archive_status_cancelled">Dibatalkan</string>
+    <string name="archive_remove">Hapus</string>
+    <string name="archive_progress_of">%1$s dari %2$s</string>
+    <string name="archive_progress_detail">%1$s · %2$s</string>
+    <string name="archive_no_tasks">Tidak ada tugas latar</string>
+    <string name="archive_no_tasks_hint">Ekstrak atau kompres arsip untuk melihatnya di sini.</string>
+    <string name="archive_notif_channel_ops">Operasi arsip</string>
+    <string name="archive_notif_channel_done">Arsip selesai</string>
+    <string name="archive_processed_size">%1$s diproses</string>
+    <string name="archive_working">Sedang bekerja</string>
+    <string name="archive_notif_cancel_all">Batalkan semua</string>
+    <string name="archive_completed">Berhasil diselesaikan</string>
+    <string name="archive_failed_format">Gagal: %1$s</string>
+    <string name="archive_output_is_input">Pilih nama arsip lain. Nama ini milik file yang dipilih.</string>
+    <string name="archive_split_conflict">Pilih nama baru atau folder kosong. Volume terpisah yang sudah ada tidak bisa diganti dengan aman di sini.</string>
+    <string name="archive_copy_size_changed">Ukuran file berubah saat transfer. Periksa sumber dan coba lagi.</string>
+    <string name="archive_copy_source_changed">Sumber berubah saat transfer. Periksa file kamu dan coba lagi.</string>
+    <string name="archive_extracted_original_kept">Sudah diekstrak. Arsip asli disimpan karena file-nya berubah atau tidak bisa diverifikasi.</string>
+    <string name="archive_extracted_cleanup_failed">Sudah diekstrak, tetapi sebagian file arsip asli tidak bisa dihapus.</string>
+    <string name="archive_service_unavailable">Layanan file tidak bisa dimulai. Buka ulang aplikasi dan coba lagi.</string>
+    <string name="archive_operation_failed">Operasi gagal</string>
+    <string name="archive_stalled">Operasi macet (tidak ada kemajuan selama 5 menit)</string>
+    <string name="archive_speed_format">%1$s/dtk</string>
+    <string name="archive_eta_less_minute">kurang dari semenit lagi</string>
+    <plurals name="archive_add_failed_count">
+        <item quantity="one">Tidak bisa menambahkan %1$d file</item>
+        <item quantity="other">Tidak bisa menambahkan %1$d file</item>
+    </plurals>
+    <plurals name="archive_copy_to_folder_failed_count">
+        <item quantity="one">Tidak bisa menyalin %1$d file ke folder yang dipilih</item>
+        <item quantity="other">Tidak bisa menyalin %1$d file ke folder yang dipilih</item>
+    </plurals>
+    <plurals name="archive_delete_confirm_title">
+        <item quantity="one">Hapus %1$d item?</item>
+        <item quantity="other">Hapus %1$d item?</item>
+    </plurals>
+    <plurals name="archive_tasks_running_count">
+        <item quantity="one">%1$d tugas berjalan</item>
+        <item quantity="other">%1$d tugas berjalan</item>
+    </plurals>
+    <plurals name="archive_eta_minutes">
+        <item quantity="one">~%1$d menit lagi</item>
+        <item quantity="other">~%1$d menit lagi</item>
+    </plurals>
+    <plurals name="archive_eta_hours">
+        <item quantity="one">~%1$d jam lagi</item>
+        <item quantity="other">~%1$d jam lagi</item>
+    </plurals>
+    <string name="archive_partial_extraction">Entri yang tersedia sudah diekstrak. Item yang sudah ada dilewati dan arsip disimpan.</string>
+    <string name="archive_destination_uncertain">Pilih folder kosong. Item yang sudah ada tidak bisa diperiksa.</string>
+    <string name="archive_would_replace_source">Sebuah entri akan menimpa arsip itu sendiri. Pilih Lewati, Simpan keduanya, atau folder lain.</string>
+</resources>
