@@ -24,7 +24,14 @@ print(*r)" "$1") || { echo "TIDAK KETEMU: $1"; adb exec-out screencap -p > "$O/h
   # shellcheck disable=SC2086
   adb shell input tap $b
 }
-adb shell am start -W -n $P/com.kerneldroid.karchiver.MainActivity
+python3 alat/server_tiruan.py 8088 > catatan/server-tiruan.log 2>&1 &
+trap 'kill %1' EXIT
+UTAMA=$P/com.kerneldroid.karchiver.MainActivity
+adb shell am start -W -n $UTAMA
+potret 00-tanpa-kunci 8
+adb shell am broadcast -n $P/io.github.cafeisekai.reelmaster.SetelUji --es alamat http://10.0.2.2:8088 --es kunci "kunci-tiruan-$(printf 'x%.0s' {1..30})"
+adb shell am force-stop $P
+adb shell am start -W -n $UTAMA
 potret 01-file 10
 ketuk "Remoter"; potret 02-remoter
 ketuk "Termux"; potret 03-termux
@@ -32,5 +39,5 @@ ketuk "VPS"; potret 04-vps
 ketuk "Pengaturan"; potret 05-pengaturan
 ketuk "File"; sleep 2; ketuk "Media ReelOFF"; potret 06-lokasi
 ketuk "Penyimpanan HP"; potret 07-penyimpanan 5
-adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'lihat https://contoh.com/video'" -n $P/com.kerneldroid.karchiver.MainActivity
+adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'lihat https://contoh.com/video'" -n $UTAMA
 potret 08-bagikan
