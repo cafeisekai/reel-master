@@ -35,10 +35,25 @@ adb shell am force-stop $P
 adb shell am start -W -n $UTAMA
 potret 01-file 10
 ketuk "Remoter"; potret 02-remoter
-ketuk "Termux"; potret 03-termux
-ketuk "VPS"; potret 04-vps
-ketuk "Pengaturan"; potret 05-pengaturan
-ketuk "File"; sleep 2; ketuk "Media ReelOFF"; potret 06-lokasi
-ketuk "Penyimpanan HP"; potret 07-penyimpanan 5
+ketuk "Isi formulir"; potret 03-formulir 4; adb shell input keyevent BACK; sleep 2
+ketuk "Termux"; potret 04-termux
+ketuk "VPS"; potret 05-vps 7
+ketuk "Bersihkan ruang"; potret 06-ruang; adb shell input keyevent BACK; sleep 2
+ketuk "Pengaturan"; potret 07-pengaturan
+ketuk "Preset FFmpeg"; potret 08-preset 4; adb shell input keyevent BACK; sleep 2
+ketuk "Konfigurasi Remoter"; potret 09-konfigurasi 4; adb shell input keyevent BACK; sleep 2
+ketuk "File"; sleep 2; ketuk "Menu"; sleep 2; ketuk "Kreator"; potret 10-kreator 4; adb shell input keyevent BACK; sleep 2
+ketuk "Media ReelOFF"; potret 11-lokasi
+ketuk "Penyimpanan HP"; potret 12-penyimpanan 5
 adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'lihat https://contoh.com/video'" -n $UTAMA
-potret 08-bagikan
+potret 13-bagikan
+adb shell input keyevent HOME; sleep 2; adb shell am start -W -n $UTAMA; potret 14-kembali
+# Kunci Admin tidak boleh muncul di log.
+adb logcat -d > catatan/logcat.txt
+if grep -q "kunci-tiruan-" catatan/logcat.txt; then echo "KUNCI BOCOR DI LOG"; grep -n "kunci-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
+# Uji bawaan KArchiver di perangkat.
+adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am force-stop $P
+timeout 900 adb shell am instrument -w -r $P.test/androidx.test.runner.AndroidJUnitRunner > catatan/instrumen.txt || true
+grep -E "^(OK|FAILURES|Tests run)|INSTRUMENTATION_CODE|shortMsg" catatan/instrumen.txt || true
+grep -B12 "INSTRUMENTATION_STATUS_CODE: -2" catatan/instrumen.txt | grep -E "status: test=|class=|stack=" | head -60 || true
