@@ -8,6 +8,8 @@ import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.ambilLink
 import io.github.cafeisekai.reelmaster.kunci.AturanKunci
 import io.github.cafeisekai.reelmaster.kunci.PenutupRecents
+import io.github.cafeisekai.reelmaster.remoter.Notifikasi
+import io.github.cafeisekai.reelmaster.remoter.PemantauJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -23,11 +25,17 @@ class PantauLatar(private val kunci: AturanKunci) : Application.ActivityLifecycl
     }
 
     override fun onActivityStarted(activity: Activity) {
-        if (tampil++ == 0) kunci.keDepan()
+        if (tampil++ == 0) {
+            kunci.keDepan()
+            PemantauJob.mulai()
+        }
     }
 
     override fun onActivityStopped(activity: Activity) {
-        if (--tampil == 0 && !activity.isChangingConfigurations) kunci.keLatar()
+        if (--tampil == 0 && !activity.isChangingConfigurations) {
+            kunci.keLatar()
+            PemantauJob.berhenti()
+        }
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
@@ -37,14 +45,12 @@ class PantauLatar(private val kunci: AturanKunci) : Application.ActivityLifecycl
     override fun onActivityDestroyed(activity: Activity) = Unit
 }
 
-const val BUKA_JOB = "io.github.cafeisekai.reelmaster.BUKA_JOB"
-
 /** Link dari menu Bagikan dan ketukan notifikasi job. True = maksudnya sudah ditangani. */
 fun terimaMaksud(i: Intent?): Boolean {
     if (i == null || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
-    val job = i.getIntExtra(BUKA_JOB, -1)
-    if (job >= 0) {
-        i.removeExtra(BUKA_JOB)
+    val job = i.getIntExtra(Notifikasi.EXTRA_BUKA_JOB, 0)
+    if (job > 0) {
+        i.removeExtra(Notifikasi.EXTRA_BUKA_JOB)
         Reel.kemudi.bukaJob(job)
         return true
     }

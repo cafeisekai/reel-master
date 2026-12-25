@@ -20,6 +20,10 @@ siapkan() {
   local t; t=$(grep -E '^\s*channel' rust/rust-toolchain.toml | cut -d'"' -f2)
   rustup toolchain install "$t" --profile minimal
   rustup target add --toolchain "$t" aarch64-linux-android x86_64-linux-android
+  if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then # emulator tanpa KVM tidak pernah selesai menyala
+    echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+    sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+  fi
   command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
 }
 

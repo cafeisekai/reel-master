@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.kerangka.PantauLatar
 import io.github.cafeisekai.reelmaster.kunci.AturanKunci
+import io.github.cafeisekai.reelmaster.remoter.Notifikasi
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.svg.SvgDecoder
@@ -41,6 +42,7 @@ class KArchiverApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         Reel.mulai(this)
+        Notifikasi.siapkan(this)
         aturanKunci = AturanKunci({ Reel.setelan.kunciSidikJari.nilai })
         PantauLatar(aturanKunci).pasang(this)
         TaskManager.attach(this)
