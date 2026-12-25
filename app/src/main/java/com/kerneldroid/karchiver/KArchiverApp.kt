@@ -1,0 +1,147 @@
+package com.kerneldroid.karchiver
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.svg.SvgDecoder
+import coil3.video.VideoFrameDecoder
+import com.kerneldroid.karchiver.data.KArchiverTextBackend
+import com.kerneldroid.karchiver.data.LocaleStore
+import com.kerneldroid.karchiver.data.RustBridge
+import com.kerneldroid.karchiver.data.SettingsRepository
+import com.kerneldroid.karchiver.data.ThemeMode
+import com.kerneldroid.karchiver.data.UndoStaging
+import com.kerneldroid.karchiver.data.deleteSingle
+import com.kerneldroid.karchiver.data.archive.TaskManager
+import com.kerneldroid.karchiver.data.elevation.NightzukuEngine
+import com.kerneldroid.karchiver.data.elevation.ShizukuEngine
+import com.kerneldroid.karchiver.data.log.KLog
+import com.kerneldroid.karchiver.data.log.LogReport
+import com.kerneldroid.karchiver.text.api.KArchiverTextRuntime
+import com.kerneldroid.karchiver.text.api.TextAppearanceState
+import com.kerneldroid.karchiver.text.api.TextThemeMode
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class KArchiverApp : Application(), SingletonImageLoader.Factory {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        TaskManager.attach(this)
+        ShizukuEngine.attachContext(this)
+        NightzukuEngine.attachContext(this)
+        KArchiverTextRuntime.backend = KArchiverTextBackend(this)
+        KArchiverTextRuntime.localeContextWrapper = { LocaleStore.wrap(it) }
+        KArchiverTextRuntime.appearanceFlow = SettingsRepository(this).settings
+            .map { s ->
+                TextAppearanceState(
+                    themeMode = when (s.themeMode) {
+                        ThemeMode.SYSTEM -> TextThemeMode.SYSTEM
+                        ThemeMode.LIGHT -> TextThemeMode.LIGHT
+                        ThemeMode.DARK -> TextThemeMode.DARK
+                        ThemeMode.OLED -> TextThemeMode.OLED
+                    },
+                    dynamicColor = s.dynamicColor,
+                    seedColor = s.seedColor,
+                    microAnimations = s.microAnimations,
+                    equalShapes = s.equalShapes,
+                    barLifted = s.barLifted
+                )
+            }
+            .stateIn(appScope, SharingStarted.Eagerly, TextAppearanceState())
+        runCatching { android.system.Os.setenv("TMPDIR", cacheDir.absolutePath, true) }
+        try {
+            System.loadLibrary("karchiver_rs")
+        } catch (_: UnsatisfiedLinkError) {
+        }
+        runCatching { RustBridge.setLogFile(LogReport.rustLogFile(this).absolutePath) }
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            KLog.e("Crash", "Uncaught exception in ${thread.name}", throwable)
+            previous?.uncaughtException(thread, throwable)
+        }
+        appScope.launch {
+            val elevationMode = runCatching {
+                SettingsRepository(this@KArchiverApp).settings.first().elevationMode
+            }.getOrDefault("off")
+            when (elevationMode) {
+                "shizuku" -> ShizukuEngine.init(this@KArchiverApp)
+                "nightzuku" -> NightzukuEngine.init(this@KArchiverApp)
+            }
+            cleanupStaleCaches()
+        }
+    }
+
+    private fun cleanupStaleCaches() {
+        val now = System.currentTimeMillis()
+        val incomingCutoff = now - INCOMING_STALE_MS
+        val stagingCutoff = now - STAGING_STALE_MS
+        runCatching {
+            UndoStaging.cleanupPreviousSessions(cacheDir)
+        }
+        runCatching {
+            deleteSingle(File(cacheDir, "apk_icon_tmp"))
+        }
+        runCatching {
+            val incomingDir = File(cacheDir, "incoming")
+            if (incomingDir.isDirectory) {
+                incomingDir.listFiles()?.forEach { child ->
+                    if (child.lastModified() in 1L until incomingCutoff) {
+                        runCatching { deleteSingle(child) }
+                    }
+                }
+            }
+        }
+        runCatching {
+            cacheDir.listFiles()?.forEach { child ->
+                val name = child.name
+                if (name == "open") {
+                    // Opening one fresh document must not retain all older handoffs.
+                    child.listFiles()?.forEach { request ->
+                        if (request.lastModified() in 1L until stagingCutoff) {
+                            runCatching { deleteSingle(request) }
+                        }
+                    }
+                } else if (STALE_CACHE_PREFIXES.any { name.startsWith(it) } &&
+                    child.lastModified() in 1L until stagingCutoff
+                ) {
+                    runCatching { deleteSingle(child) }
+                }
+            }
+        }
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(SvgDecoder.Factory())
+                add(VideoFrameDecoder.Factory())
+            }
+            .build()
+
+    companion object {
+        private const val INCOMING_STALE_MS = 15L * 60L * 1000L
+        private const val STAGING_STALE_MS = 60L * 60L * 1000L
+        private val STALE_CACHE_PREFIXES = listOf(
+            "elevated-compress-",
+            "saf-compress-",
+            "saf-extract-",
+            "elevated-out-",
+            "elevated-",
+            "saf-entries-",
+            "saf-meta-",
+            "saf-trash-",
+            "explorer-",
+        )
+    }
+}

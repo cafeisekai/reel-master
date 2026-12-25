@@ -1,0 +1,28 @@
+name: Tugas
+
+# Tugas sekali pakai: tambahkan berkas alat/pemicu/<nama-tugas>, isi tugasnya ada di alat/tugas.sh.
+# Hanya di cabang kerja, supaya penggabungan ke main tidak menjalankan ulang semuanya.
+on:
+  push:
+    branches: ['kerja/**']
+    paths: ['alat/pemicu/**']
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: tugas
+
+jobs:
+  tugas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SEBELUM: ${{ github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: bash alat/tugas.sh

@@ -1,0 +1,33 @@
+<resources>
+    <string name="data_internal_storage">Внутреннее хранилище</string>
+    <string name="data_chromeos_my_files">Мои файлы (ChromeOS)</string>
+    <string name="data_sd_card">SD-карта (%1$s)</string>
+    <string name="data_just_now">Только что</string>
+    <plurals name="data_minutes_ago">
+        <item quantity="one">%1$d мин назад</item>
+        <item quantity="few">%1$d мин назад</item>
+        <item quantity="many">%1$d мин назад</item>
+        <item quantity="other">%1$d мин назад</item>
+    </plurals>
+    <plurals name="data_hours_ago">
+        <item quantity="one">%1$d ч назад</item>
+        <item quantity="few">%1$d ч назад</item>
+        <item quantity="many">%1$d ч назад</item>
+        <item quantity="other">%1$d ч назад</item>
+    </plurals>
+    <string name="data_trash_not_accessible">Недоступно</string>
+    <string name="data_trash_could_not_create">Не удалось создать Корзину</string>
+    <string name="data_trash_could_not_move">Не удалось переместить в Корзину</string>
+    <string name="data_trash_item_missing">Элемент отсутствует</string>
+    <string name="data_trash_cannot_restore_location">Невозможно восстановить в это расположение</string>
+    <string name="data_trash_cannot_create_folder">Не удалось создать исходную папку</string>
+    <string name="data_trash_could_not_restore">Не удалось восстановить</string>
+    <string name="data_trash_could_not_delete">Не удалось удалить</string>
+    <string name="data_trash_could_not_delete_list">Не удалось удалить: %1$s</string>
+    <string name="data_text_save_changed">Файл был изменён, перемещён или удалён вне KArchiver Text. Ваши изменения в него не записаны; используйте «Сохранить как…», чтобы сохранить их.</string>
+    <string name="data_text_save_no_access">У KArchiver Text больше нет доступа на запись в этот документ. Ваши изменения в него не записаны; используйте «Сохранить как…», чтобы сохранить их.</string>
+    <string name="data_text_save_too_large">Текст слишком велик, чтобы открыть его снова после сохранения. Ваши изменения в него не записаны; используйте «Сохранить как…», чтобы сохранить их.</string>
+    <string name="data_text_save_rolled_back">Запись не удалась, прежнее содержимое записано обратно. Другое приложение тоже могло изменить файл; откройте его снова для проверки. Ваши изменения сохранены в редакторе.</string>
+    <string name="data_text_save_unverified">Файл мог быть изменён, но результат проверить не удалось. Откройте файл снова для проверки; ваши изменения сохранены в редакторе.</string>
+    <string name="data_text_save_reopen">Предыдущее сохранение не удалось проверить. Откройте файл снова, прежде чем сохранять; ваши изменения сохранены в редакторе.</string>
+</resources>

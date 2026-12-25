@@ -1,0 +1,923 @@
+package com.kerneldroid.karchiver.presentation.browser
+
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.os.SystemClock
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kerneldroid.karchiver.data.AppSettings
+import com.kerneldroid.karchiver.data.BatchRenameItem
+import com.kerneldroid.karchiver.data.CompressFormat
+import com.kerneldroid.karchiver.data.CompressionLevels
+import com.kerneldroid.karchiver.data.ConflictPolicy
+import com.kerneldroid.karchiver.data.FileItem
+import com.kerneldroid.karchiver.data.FileSystemRepository
+import com.kerneldroid.karchiver.data.SettingsRepository
+import com.kerneldroid.karchiver.data.SortBy
+import com.kerneldroid.karchiver.data.TypeFilter
+import com.kerneldroid.karchiver.data.archive.ArchiveTask
+import com.kerneldroid.karchiver.data.archive.TaskManager
+import com.kerneldroid.karchiver.data.compressionLevel
+import com.kerneldroid.karchiver.data.defaultCompressFormatEnum
+import com.kerneldroid.karchiver.data.elevation.ElevatedFS
+import com.kerneldroid.karchiver.data.elevation.elevationEngineFor
+import com.kerneldroid.karchiver.data.elevation.isAndroidDataOrObbPath
+import com.kerneldroid.karchiver.data.history.HistoryRepository
+import com.kerneldroid.karchiver.data.isOwnAppExternalDataPath
+import com.kerneldroid.karchiver.data.search.DeepSearch
+import com.kerneldroid.karchiver.data.search.SearchOptions
+import com.kerneldroid.karchiver.data.search.matchesSearch
+import com.kerneldroid.karchiver.data.search.parseSearchQuery
+import com.kerneldroid.karchiver.data.search.requiresDeepSearch
+import com.kerneldroid.karchiver.data.storage.AppVolume
+import com.kerneldroid.karchiver.data.trash.TrashRepository
+import com.kerneldroid.karchiver.data.watch.DirectoryWatcher
+import com.kerneldroid.karchiver.presentation.storage.deepestVolumeFor
+import java.io.File
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+
+private const val SEARCH_DEBOUNCE_MILLIS = 300L
+
+class BrowserViewModel(
+    private val repo: FileSystemRepository = FileSystemRepository()
+) : ViewModel() {
+
+    companion object {
+        private const val WATCH_DEBOUNCE_MILLIS = 500L
+        private const val WATCH_MAX_WAIT_MILLIS = 1800L
+        private const val MAX_FOLDER_SIZE_ENTRIES = 50_000
+    }
+
+    val repository: FileSystemRepository get() = repo
+
+    private val rootDir: File = Environment.getExternalStorageDirectory()
+
+    internal val _state = MutableStateFlow(BrowserUiState(currentDir = rootDir))
+    val state: StateFlow<BrowserUiState> = _state
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing
+
+    private val _folderSize = MutableStateFlow(FolderSizeState())
+    val folderSize: StateFlow<FolderSizeState> = _folderSize
+
+    private var folderSizeJob: Job? = null
+    private var folderSizeRefreshNonce: Long = 0L
+    private val folderSizeCache = LinkedHashMap<Pair<String, Long>, Long>(16, 0.75f, true)
+
+    private var cachedDirPath: String? = null
+    private var cachedDirItems: List<FileItem>? = null
+
+    internal val undoRedo = UndoRedoManager()
+    internal val undoRedoMutex = Mutex()
+    private val recentsController = RecentsController(viewModelScope, repo, rootDir)
+    private val previewCoordinator = ArchivePreviewCoordinator(viewModelScope, repo)
+    private val safVolumeController = SafVolumeController(viewModelScope, repo, rootDir)
+
+    val verifyActive: StateFlow<Boolean> = previewCoordinator.verifyActive
+    val tasks: StateFlow<List<ArchiveTask>> = TaskManager.tasks
+    val activeTaskCount: StateFlow<Int> = TaskManager.activeCount
+    val progressTaskId = MutableStateFlow<Long?>(null)
+
+    internal val _conflict = MutableStateFlow<ConflictRequest?>(null)
+    val conflict: StateFlow<ConflictRequest?> = _conflict
+    internal var pendingPasteDone: ((Result<Unit>) -> Unit)? = null
+    internal var pendingExtractDone: ((Result<Unit>, File) -> Unit)? = null
+    internal var pendingExtractContext: Application? = null
+
+    fun hideProgressDialog() {
+        progressTaskId.value = null
+    }
+
+    fun showProgressDialog() {
+        progressTaskId.value = tasks.value.firstOrNull { it.isActive }?.id
+    }
+
+    val preview: StateFlow<ArchivePreviewUiState> = previewCoordinator.preview
+    val verify: StateFlow<VerifyUiState> = previewCoordinator.verify
+
+    private var lastShownOpRevision = 0L
+
+    fun consumeUndoRedoPillRevision(revision: Long): Boolean {
+        if (revision <= 0L || revision == lastShownOpRevision) return false
+        lastShownOpRevision = revision
+        return true
+    }
+
+    private var settingsRepo: SettingsRepository? = null
+    private var favoritesJob: Job? = null
+    private var settingsJob: Job? = null
+
+    private val _defaultCompressFormat = MutableStateFlow(CompressFormat.ZIP)
+    val defaultCompressFormat: StateFlow<CompressFormat> = _defaultCompressFormat
+
+    private val _searchHistory = MutableStateFlow<List<String>>(emptyList())
+    val searchHistory: StateFlow<List<String>> = _searchHistory
+
+    private var appSettings: AppSettings = AppSettings()
+
+    fun defaultCompressionLevelFor(format: CompressFormat): Int = compressionLevelFor(format)
+
+    internal fun compressionLevelFor(format: CompressFormat): Int {
+        if (CompressionLevels.spec(format) == null) return -1
+        return CompressionLevels.clamp(format, appSettings.compressionLevel(format))
+    }
+
+    fun bindFavorites(repo: SettingsRepository) {
+        settingsRepo = repo
+        favoritesJob?.cancel()
+        favoritesJob = viewModelScope.launch {
+            repo.favorites.collect { favs -> _state.update { it.copy(favorites = favs) } }
+        }
+        settingsJob?.cancel()
+        settingsJob = viewModelScope.launch {
+            repo.settings.collect { value ->
+                appSettings = value
+                _defaultCompressFormat.value = value.defaultCompressFormatEnum()
+                _searchHistory.value = value.searchHistory
+            }
+        }
+    }
+
+    suspend fun toggleFavorite(path: String): Boolean = settingsRepo?.toggleFavorite(path) ?: false
+    suspend fun addFavorites(paths: Collection<String>): Int = settingsRepo?.addFavorites(paths) ?: 0
+    suspend fun removeFavorites(paths: Collection<String>): Int = settingsRepo?.removeFavorites(paths) ?: 0
+    suspend fun invertFavorites(paths: Collection<String>): Pair<Int, Int> =
+        settingsRepo?.invertFavorites(paths) ?: (0 to 0)
+
+    fun recordSearchHistory(query: String) {
+        val repo = settingsRepo ?: return
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { repo.addSearchHistory(trimmed) }
+    }
+
+    fun clearSearchHistory() {
+        val repo = settingsRepo ?: return
+        viewModelScope.launch { repo.clearSearchHistory() }
+    }
+
+    fun openPreview(file: File, password: String = "") {
+        recordInteraction(file)
+        previewCoordinator.openPreview(file, password, elevationEngine(), _state.value.elevationMode)
+    }
+
+    fun closePreview() = previewCoordinator.closePreview()
+
+    fun verifyArchive(file: File, password: String = "") {
+        recordInteraction(file)
+        previewCoordinator.verifyArchive(file, password, elevationEngine(), _state.value.elevationMode)
+    }
+
+    fun closeVerify() = previewCoordinator.closeVerify()
+
+    @StringRes
+    fun archiveOpMessage(e: Throwable?, @StringRes successText: Int, @StringRes failureText: Int): Int =
+        archiveOpMessageImpl(e, successText, failureText)
+
+    fun cancelArchiveOp() {
+        previewCoordinator.cancelActiveVerify()
+        progressTaskId.value?.let { TaskManager.cancel(it) }
+    }
+
+    fun cancelArchiveOp(context: Context) {
+        progressTaskId.value?.let { TaskManager.cancel(it) }
+    }
+
+    var clipboard by mutableStateOf<Pair<List<File>, Boolean>?>(null)
+        private set
+
+    internal fun updateClipboard(value: Pair<List<File>, Boolean>?) {
+        clipboard = value
+    }
+
+    private var initialized = false
+    private var loadToken = 0
+    private var searchJob: Job? = null
+    private var searchDebounce: Job? = null
+    private var searchSettings = SearchSettings()
+
+    fun setSearchSettings(settings: SearchSettings) {
+        if (searchSettings == settings) return
+        searchSettings = settings
+        if (_state.value.query.isNotBlank()) refresh()
+    }
+
+    val volumes: StateFlow<List<AppVolume>> = safVolumeController.volumes
+
+    internal var appCtx: Application? = null
+        private set
+    private var historyRepo: HistoryRepository? = null
+    internal var trashRepo: TrashRepository? = null
+    private var historyEnabled = true
+    private var autoRefreshEnabled = false
+    private var watcher: DirectoryWatcher? = null
+    private var watchDebounce: Job? = null
+    private var watchBurstStartedAt = 0L
+
+    val recents: StateFlow<List<FileItem>> = recentsController.recents
+    val recentsScanning: StateFlow<Boolean> = recentsController.recentsScanning
+    val recentsScanned: StateFlow<Int> = recentsController.recentsScanned
+    val recentsCapped: StateFlow<Boolean> = recentsController.recentsCapped
+
+    val safGrants: StateFlow<Map<String, Uri>> = safVolumeController.safGrants
+    val forcedSaf: StateFlow<Set<String>> = safVolumeController.forcedSaf
+    val safAutoFallback: StateFlow<Boolean> = safVolumeController.safAutoFallback
+    val grantRequest: StateFlow<AppVolume?> = safVolumeController.grantRequest
+
+    suspend fun initialize(
+        initialPath: String?,
+        hideHidden: Boolean,
+        sortBy: SortBy = SortBy.NAME,
+        ascending: Boolean = true,
+        viewMode: ViewMode = ViewMode.LIST,
+        foldersFirst: Boolean = true,
+        elevationMode: String = "off",
+        appContext: Context,
+        safAutoFallback: Boolean = true,
+        systemBrowsing: Boolean = false,
+        typeFilter: TypeFilter = TypeFilter.ALL
+    ) {
+        if (initialized) return
+        val ctx = appContext.applicationContext as? Application
+            ?: error("Application context unavailable")
+        val dir = if (initialPath != null) {
+            withContext(Dispatchers.IO) { File(initialPath).takeIf { it.isDirectory } } ?: rootDir
+        } else {
+            rootDir
+        }
+        // Settings changes can cancel initialization while resolving the saved path.
+        // Do not mark the browser initialized until the directory and controllers are ready.
+        if (initialized) return
+        appCtx = ctx
+        historyRepo = HistoryRepository.get(ctx)
+        trashRepo = TrashRepository.get(ctx)
+        if (repo.tempDir == null) {
+            runCatching { repo.tempDir = ctx.cacheDir }
+        }
+        _state.value = _state.value.copy(
+            currentDir = dir,
+            hideHidden = hideHidden,
+            sortBy = sortBy,
+            ascending = ascending,
+            typeFilter = typeFilter,
+            viewMode = viewMode,
+            foldersFirst = foldersFirst,
+            elevationMode = elevationMode,
+            systemBrowsing = systemBrowsing
+        )
+        safVolumeController.bind(
+            ctx = ctx,
+            safAutoFallback = safAutoFallback,
+            currentDirProvider = { _state.value.currentDir },
+            onCurrentDirMissing = { navigateTo(it) }
+        )
+        refresh()
+        initialized = true
+    }
+
+    fun ensureFolderSize(dir: File = _state.value.currentDir, forceRecompute: Boolean = false) {
+        val path = dir.absolutePath
+        val nonce: Long
+        val cacheKey: Pair<String, Long>
+        val cached: Long?
+        synchronized(folderSizeCache) {
+            if (forceRecompute) {
+                folderSizeRefreshNonce++
+                folderSizeCache.clear()
+            }
+            nonce = folderSizeRefreshNonce
+            cacheKey = path to nonce
+            cached = folderSizeCache[cacheKey]
+        }
+        if (cached != null) {
+            folderSizeJob?.cancel()
+            folderSizeJob = null
+            _folderSize.value = FolderSizeState(path = path, bytes = cached, isCalculating = false)
+            return
+        }
+        if (!forceRecompute && folderSizeJob?.isActive == true && _folderSize.value.path == path) return
+        folderSizeJob?.cancel()
+        _folderSize.value = FolderSizeState(path = path, bytes = null, isCalculating = true)
+        folderSizeJob = viewModelScope.launch(Dispatchers.IO) {
+            val totalBytes = calculateRecursiveFolderSize(dir)
+            if (nonce == folderSizeRefreshNonce && _state.value.currentDir.absolutePath == path) {
+                if (totalBytes != null) {
+                    synchronized(folderSizeCache) {
+                        folderSizeCache[cacheKey] = totalBytes
+                        if (folderSizeCache.size > 32) {
+                            folderSizeCache.entries.firstOrNull()?.key?.let { folderSizeCache.remove(it) }
+                        }
+                    }
+                }
+                _folderSize.value = FolderSizeState(path = path, bytes = totalBytes, isCalculating = false)
+            }
+        }
+    }
+
+    internal fun invalidateFolderSize(recompute: Boolean = false) {
+        folderSizeRefreshNonce++
+        synchronized(folderSizeCache) { folderSizeCache.clear() }
+        folderSizeJob?.cancel()
+        folderSizeJob = null
+        val dir = _state.value.currentDir
+        if (recompute) {
+            ensureFolderSize(dir, forceRecompute = false)
+        } else {
+            _folderSize.value = FolderSizeState(path = dir.absolutePath, bytes = null, isCalculating = false)
+        }
+    }
+
+    private suspend fun calculateRecursiveFolderSize(root: File): Long? {
+        val elevated = elevationEngine()?.takeIf { repo.canUseElevatedForPath(root.absolutePath, write = false) }
+        val rootDirect = runCatching { root.listFiles() }.getOrNull()
+        val rootBlockedByScoped = rootDirect != null &&
+            rootDirect.isEmpty() &&
+            isAndroidDataOrObbPath(root.absolutePath) &&
+            !isOwnAppExternalDataPath(root.absolutePath)
+        if (rootDirect == null || rootBlockedByScoped) {
+            if (elevated == null) return null
+            var total = 0L
+            var visitedCount = 0
+            val visitedDirs = HashSet<String>()
+            visitedDirs.add(runCatching { root.canonicalPath }.getOrElse { root.absolutePath })
+            val stack = ArrayDeque<File>().apply { addLast(root) }
+            var readRoot = false
+            while (stack.isNotEmpty()) {
+                coroutineContext.ensureActive()
+                val current = stack.removeLast()
+                val entries = runCatching { elevated.listDetailed(current) }.getOrNull()
+                if (entries == null) {
+                    if (!readRoot) return null
+                    continue
+                }
+                readRoot = true
+                for (entry in entries) {
+                    coroutineContext.ensureActive()
+                    if (++visitedCount > MAX_FOLDER_SIZE_ENTRIES) return null
+                    val isSymlink = runCatching {
+                        java.nio.file.Files.isSymbolicLink(entry.file.toPath())
+                    }.getOrDefault(false)
+                    if (isSymlink) continue
+                    if (entry.isDirectory) {
+                        val key = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
+                        if (visitedDirs.add(key)) {
+                            stack.addLast(entry.file)
+                        }
+                    } else {
+                        total += entry.size.coerceAtLeast(0L)
+                    }
+                }
+            }
+            return total
+        }
+        var total = 0L
+        var visited = 0
+        val stack = ArrayDeque<File>().apply { addLast(root) }
+        while (stack.isNotEmpty()) {
+            coroutineContext.ensureActive()
+            val current = stack.removeLast()
+            val children = if (current == root) rootDirect else runCatching { current.listFiles() }.getOrNull() ?: continue
+            for (child in children) {
+                coroutineContext.ensureActive()
+                if (++visited > MAX_FOLDER_SIZE_ENTRIES) return null
+                val isSymlink = runCatching { java.nio.file.Files.isSymbolicLink(child.toPath()) }.getOrDefault(false)
+                if (isSymlink) continue
+                if (runCatching { child.isDirectory }.getOrDefault(false)) {
+                    stack.addLast(child)
+                } else {
+                    total += runCatching { child.length() }.getOrDefault(0L)
+                }
+            }
+        }
+        return total
+    }
+
+    fun refreshVolumes() = safVolumeController.refreshVolumes(appCtx)
+    fun loadRecents(force: Boolean = false) =
+        recentsController.loadRecents(appCtx, volumes.value, ::elevationEngine, force)
+    fun refreshRecents() = loadRecents(force = true)
+    fun currentVolumeRoot(): File = safVolumeController.currentVolumeRoot(_state.value.currentDir)
+    fun switchVolume(v: AppVolume) = navigateTo(v.root)
+    fun forgetGrant(volumeId: String) = safVolumeController.forgetGrant(volumeId)
+    fun setForceSaf(volumeId: String, force: Boolean) = safVolumeController.setForceSaf(volumeId, force)
+    fun syncSafPrefs(value: Boolean) = safVolumeController.syncSafPrefs(value)
+    suspend fun onTreeGranted(uri: Uri, volumeId: String) =
+        safVolumeController.onTreeGranted(uri, volumeId, appCtx)
+    fun dismissGrantRequest() = safVolumeController.dismissGrantRequest()
+    internal fun maybeRequestGrant(result: Result<Unit>) =
+        safVolumeController.maybeRequestGrant(result, _state.value.currentDir)
+
+    fun setElevationMode(value: String) {
+        if (_state.value.elevationMode == value) return
+        _state.value = _state.value.copy(elevationMode = value)
+        refresh()
+    }
+
+    fun setTempDir(dir: File) {
+        repo.tempDir = dir
+    }
+
+    internal fun elevationEngine(): ElevatedFS? = elevationEngineFor(_state.value.elevationMode)
+
+    suspend fun stageFileForExternal(file: File): Result<File> =
+        repo.stageForOpen(file, elevationEngine())
+
+    fun applyExplorerPrefs(sortBy: SortBy, ascending: Boolean, viewMode: ViewMode, foldersFirst: Boolean) {
+        val s = _state.value
+        if (s.sortBy == sortBy && s.ascending == ascending && s.viewMode == viewMode && s.foldersFirst == foldersFirst) return
+        _state.value = s.copy(sortBy = sortBy, ascending = ascending, viewMode = viewMode, foldersFirst = foldersFirst)
+        refresh()
+    }
+
+    fun setHideHidden(value: Boolean) {
+        if (_state.value.hideHidden == value) return
+        _state.value = _state.value.copy(hideHidden = value)
+        refresh()
+    }
+
+    fun setAutoRefresh(value: Boolean) {
+        autoRefreshEnabled = value
+        if (!value) stopWatching()
+    }
+
+    fun startWatching() {
+        if (!autoRefreshEnabled) return
+        val dir = _state.value.currentDir
+        if (watcher?.directory == dir.absolutePath) return
+        stopWatching()
+        val created = DirectoryWatcher { onWatchedDirectoryChanged() }
+        if (created.watch(dir)) watcher = created
+    }
+
+    fun stopWatching() {
+        watchDebounce?.cancel()
+        watchDebounce = null
+        watchBurstStartedAt = 0L
+        watcher?.stop()
+        watcher = null
+    }
+
+    private fun onWatchedDirectoryChanged() {
+        viewModelScope.launch {
+            val now = SystemClock.uptimeMillis()
+            if (watchBurstStartedAt == 0L) watchBurstStartedAt = now
+            watchDebounce?.cancel()
+            if (now - watchBurstStartedAt >= WATCH_MAX_WAIT_MILLIS) {
+                watchBurstStartedAt = 0L
+                silentRefresh()
+            } else {
+                watchDebounce = launch {
+                    delay(WATCH_DEBOUNCE_MILLIS)
+                    watchBurstStartedAt = 0L
+                    silentRefresh()
+                }
+            }
+        }
+    }
+
+    private var silentRefreshJob: Job? = null
+
+    private fun silentRefresh() {
+        val s = _state.value
+        if (_refreshing.value || s.isLoading) return
+        if (s.searchDeep && s.query.isNotBlank()) return
+        val dir = s.currentDir
+        silentRefreshJob?.cancel()
+        silentRefreshJob = viewModelScope.launch {
+            val missingFallback = withContext(Dispatchers.IO) {
+                if (dir.exists()) null else {
+                    var ancestor = dir.parentFile
+                    while (ancestor != null && !ancestor.exists()) ancestor = ancestor.parentFile
+                    Pair(true, ancestor?.takeIf { it.isDirectory })
+                }
+            }
+            if (_state.value.currentDir != dir) return@launch
+            if (missingFallback != null) {
+                val fallbackDir = missingFallback.second
+                if (fallbackDir != null) navigateTo(fallbackDir) else refresh()
+                return@launch
+            }
+            invalidateFolderSize(recompute = false)
+            refresh(silent = true)
+        }
+    }
+
+    fun refresh(silent: Boolean = false, pullToRefresh: Boolean = false) {
+        val s = _state.value
+        val token = ++loadToken
+        searchJob?.cancel()
+        searchJob = null
+        val options = searchOptions(s)
+        val parsed = parseSearchQuery(s.query)
+        val search = if (!options.searchInArchives && parsed.archiveParts.isNotEmpty()) {
+            parsed.copy(nameParts = parsed.nameParts + parsed.archiveParts, archiveParts = emptyList())
+        } else {
+            parsed
+        }
+        val deep = search.requiresDeepSearch(options)
+        _state.value = s.copy(
+            isLoading = if (silent) s.isLoading else true,
+            searchDeep = deep,
+            searchScanned = 0,
+            searchCapped = false
+        )
+        if (pullToRefresh) {
+            _refreshing.value = true
+            ensureFolderSize(s.currentDir, forceRecompute = true)
+        }
+        fun selectionFor(current: BrowserUiState, list: List<FileItem>): Set<String> =
+            if (current.isSelectionMode) {
+                val visible = list.mapTo(HashSet()) { it.file.absolutePath }
+                current.selected.intersect(visible)
+            } else emptySet()
+        searchJob = viewModelScope.launch {
+            try {
+                if (deep) {
+                    val result = withContext(Dispatchers.IO) {
+                        DeepSearch(repo).run(s.currentDir, search, options, elevationEngine()) { scanned ->
+                            if (token == loadToken) _state.update { it.copy(searchScanned = scanned) }
+                        }
+                    }
+                    if (token != loadToken) return@launch
+                    val filteredDeep = result.items.filter { matchesTypeFilter(it, s.typeFilter) }
+                    _state.update {
+                        val selected = selectionFor(it, filteredDeep)
+                        it.copy(
+                            items = filteredDeep,
+                            isLoading = false,
+                            searchDeep = true,
+                            searchScanned = result.scanned,
+                            searchCapped = result.capped,
+                            selected = selected,
+                            isSelectionMode = selected.isNotEmpty(),
+                            accessIssue = null
+                        )
+                    }
+                } else {
+                    val elevated = elevationEngine()
+                    val isRestrictedAndroid = isAndroidDataOrObbPath(s.currentDir.absolutePath) &&
+                        !isOwnAppExternalDataPath(s.currentDir.absolutePath)
+                    val listing = repo.listDirWithStatus(
+                        s.currentDir,
+                        s.sortBy,
+                        s.ascending,
+                        s.foldersFirst,
+                        elevated,
+                        elevatedFirst = elevated != null && ((canBrowseSystem() && isSystemPath(s.currentDir)) || isRestrictedAndroid),
+                        elevationMode = s.elevationMode
+                    )
+                    val items = listing.items
+                        .asSequence()
+                        .filter { !s.hideHidden || !it.name.startsWith(".") }
+                        .filter { matchesTypeFilter(it, s.typeFilter) }
+                        .filter { search.isEmpty || it.matchesSearch(search) }
+                        .toList()
+                    if (token != loadToken) return@launch
+                    if (search.isEmpty) {
+                        cachedDirPath = s.currentDir.absolutePath
+                        cachedDirItems = items
+                    }
+                    _state.update {
+                        val selected = selectionFor(it, items)
+                        it.copy(
+                            items = items,
+                            isLoading = false,
+                            searchDeep = false,
+                            searchScanned = 0,
+                            searchCapped = false,
+                            selected = selected,
+                            isSelectionMode = selected.isNotEmpty(),
+                            accessIssue = listing.accessIssue
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (token == loadToken) _state.update { it.copy(isLoading = false) }
+            } finally {
+                if (token == loadToken) _refreshing.value = false
+            }
+        }
+    }
+
+    private fun matchesTypeFilter(item: FileItem, filter: TypeFilter): Boolean = when (filter) {
+        TypeFilter.ALL -> true
+        TypeFilter.FOLDERS -> item.isDirectory
+        TypeFilter.FILES -> !item.isDirectory
+    }
+
+    private fun searchOptions(s: BrowserUiState): SearchOptions = SearchOptions(
+        searchInContent = searchSettings.searchInContent,
+        searchInArchives = searchSettings.searchInArchives,
+        caseSensitive = searchSettings.caseSensitive,
+        maxScanBytes = searchSettings.maxScanMb.toLong() * 1024L * 1024L,
+        hideHidden = s.hideHidden,
+        elevationMode = s.elevationMode
+    )
+
+    fun canBrowseSystem(): Boolean = _state.value.systemBrowsing && _state.value.elevationMode != "off"
+    fun isSystemPath(dir: File): Boolean = deepestVolumeFor(dir, volumes.value) == null
+
+    fun canGoUp(): Boolean {
+        val current = _state.value.currentDir
+        if (canBrowseSystem()) return current.parentFile != null
+        if (current.absolutePath == currentVolumeRoot().absolutePath) return false
+        return current.parentFile != null
+    }
+
+    fun showsUpArrow(): Boolean = canBrowseSystem() && canGoUp() && isSystemPath(_state.value.currentDir)
+
+    fun setSystemBrowsing(value: Boolean) {
+        if (_state.value.systemBrowsing == value) return
+        _state.value = _state.value.copy(systemBrowsing = value)
+        refresh()
+    }
+
+    fun recordInteraction(file: File) {
+        if (!historyEnabled) return
+        val repo = historyRepo ?: return
+        viewModelScope.launch { repo.record(file) }
+    }
+
+    fun setHistoryEnabled(value: Boolean) {
+        historyEnabled = value
+    }
+
+    fun setTrashEnabled(value: Boolean) {
+        if (_state.value.trashEnabled == value) return
+        _state.value = _state.value.copy(trashEnabled = value)
+    }
+
+    private var navigateJob: Job? = null
+
+    private suspend fun isSafAccessibleDir(dir: File): Boolean {
+        val bridge = repo.safBridge ?: return false
+        val vols = repo.safVolumes.ifEmpty { volumes.value }
+        if (vols.isEmpty()) return false
+        return bridge.hasGrantFor(dir, vols)
+    }
+
+    suspend fun canNavigateTo(dir: File): Boolean {
+        val elevatedAndroidDir = dir.isAbsolute &&
+            _state.value.elevationMode != "off" &&
+            isAndroidDataOrObbPath(dir.absolutePath) &&
+            repo.canUseElevatedForPath(dir.absolutePath, write = false)
+        if ((canBrowseSystem() && dir.isAbsolute) || elevatedAndroidDir) return true
+        val isLocalDir = withContext(Dispatchers.IO) { dir.isDirectory }
+        if (isLocalDir) return true
+        return isSafAccessibleDir(dir)
+    }
+
+    fun navigateTo(dir: File) {
+        val elevatedAndroidDir = dir.isAbsolute &&
+            _state.value.elevationMode != "off" &&
+            isAndroidDataOrObbPath(dir.absolutePath) &&
+            repo.canUseElevatedForPath(dir.absolutePath, write = false)
+        if ((canBrowseSystem() && dir.isAbsolute) || elevatedAndroidDir) {
+            navigateJob?.cancel()
+            commitNavigateTo(dir)
+            return
+        }
+        navigateJob?.cancel()
+        navigateJob = viewModelScope.launch {
+            val canEnter = withContext(Dispatchers.IO) { dir.isDirectory } || isSafAccessibleDir(dir)
+            if (!canEnter) return@launch
+            commitNavigateTo(dir)
+        }
+    }
+
+    private fun commitNavigateTo(dir: File) {
+        cachedDirPath = null
+        cachedDirItems = null
+        folderSizeJob?.cancel()
+        folderSizeJob = null
+        _state.update {
+            it.copy(currentDir = dir, selected = emptySet(), isSelectionMode = false, query = "")
+        }
+        recordInteraction(dir)
+        refresh()
+    }
+
+    fun navigateUp(): Boolean {
+        val parent = _state.value.currentDir.parentFile ?: return false
+        if (!canGoUp()) return false
+        navigateTo(parent)
+        return true
+    }
+
+    fun toggleSelect(path: String) {
+        _state.update { s ->
+            val newSel = if (s.selected.contains(path)) s.selected - path else s.selected + path
+            s.copy(selected = newSel, isSelectionMode = newSel.isNotEmpty())
+        }
+    }
+
+    fun setSelection(paths: Set<String>) {
+        _state.update { s ->
+            if (s.selected == paths) s else s.copy(selected = paths, isSelectionMode = paths.isNotEmpty())
+        }
+    }
+
+    fun selectAll() {
+        val s = _state.value
+        val all = s.items.map { it.file.absolutePath }.toSet()
+        if (all.isEmpty()) return
+        if (s.selected.containsAll(all)) {
+            clearSelection()
+            return
+        }
+        _state.value = s.copy(selected = all, isSelectionMode = true)
+    }
+
+    fun invertSelection() {
+        _state.update { s ->
+            val all = s.items.map { it.file.absolutePath }.toSet()
+            val inverted = all - s.selected
+            s.copy(selected = inverted, isSelectionMode = inverted.isNotEmpty())
+        }
+    }
+
+    fun clearSelection() {
+        _state.update { it.copy(selected = emptySet(), isSelectionMode = false) }
+    }
+
+    fun setSort(sort: SortBy) {
+        val s = _state.value
+        if (s.sortBy == sort) return
+        _state.value = s.copy(sortBy = sort)
+        persistExplorerPrefs(sort = sort)
+        refresh()
+    }
+
+    fun setAscending(ascending: Boolean) {
+        if (_state.value.ascending == ascending) return
+        _state.value = _state.value.copy(ascending = ascending)
+        persistExplorerPrefs(ascending = ascending)
+        refresh()
+    }
+
+    fun setViewMode(mode: ViewMode) {
+        if (_state.value.viewMode == mode) return
+        _state.value = _state.value.copy(viewMode = mode)
+        persistExplorerPrefs(viewMode = mode)
+    }
+
+    fun setTypeFilter(filter: TypeFilter) {
+        if (_state.value.typeFilter == filter) return
+        _state.value = _state.value.copy(typeFilter = filter)
+        settingsRepo?.let { repo -> viewModelScope.launch { repo.setDefaultTypeFilter(filter) } }
+        refresh()
+    }
+
+    private fun persistExplorerPrefs(
+        sort: SortBy? = null,
+        ascending: Boolean? = null,
+        viewMode: ViewMode? = null
+    ) {
+        val repo = settingsRepo ?: return
+        viewModelScope.launch {
+            sort?.let { repo.setDefaultSort(it) }
+            ascending?.let { repo.setDefaultAscending(it) }
+            viewMode?.let { repo.setDefaultView(if (it == ViewMode.GRID) "grid" else "list") }
+        }
+    }
+
+    fun setQuery(q: String) {
+        val prev = _state.value.query
+        if (prev == q) return
+        searchDebounce?.cancel()
+        if (q.isEmpty()) {
+            searchJob?.cancel()
+            searchJob = null
+            val currentPath = _state.value.currentDir.absolutePath
+            val cached = if (cachedDirPath == currentPath) cachedDirItems else null
+            _state.update { s ->
+                s.copy(
+                    query = "",
+                    items = cached ?: s.items,
+                    isLoading = false,
+                    searchDeep = false,
+                    searchScanned = 0,
+                    searchCapped = false
+                )
+            }
+            refresh(silent = true)
+            return
+        }
+        _state.update { it.copy(query = q) }
+        searchDebounce = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MILLIS)
+            val s = _state.value
+            val options = searchOptions(s)
+            val parsed = parseSearchQuery(s.query)
+            val search = if (!options.searchInArchives && parsed.archiveParts.isNotEmpty()) {
+                parsed.copy(nameParts = parsed.nameParts + parsed.archiveParts, archiveParts = emptyList())
+            } else {
+                parsed
+            }
+            val willBeDeep = search.requiresDeepSearch(options)
+            refresh(silent = !willBeDeep, pullToRefresh = false)
+        }
+    }
+
+    // Clipboard, file operations, and undo/redo delegates (BrowserClipboardActions.kt)
+    fun copySelection() = copySelectionImpl()
+    fun cutSelection() = cutSelectionImpl()
+    fun cancelClipboard() { clipboard = null }
+
+    fun clearSessionState() {
+        clipboard = null
+        undoRedo.clear()
+        syncUndoRedoState(bumpRevision = false)
+    }
+
+    fun paste(onDone: (Result<Unit>) -> Unit = {}) = pasteImpl(onDone)
+    fun resolveConflict(policy: ConflictPolicy) = resolveConflictImpl(policy)
+    fun dismissConflict() = dismissConflictImpl()
+    fun deleteSelection(onDone: (Result<Unit>) -> Unit = {}) = deleteSelectionImpl(onDone)
+    fun deleteFile(file: File, onDone: (Result<Unit>) -> Unit = {}) = deleteFiles(listOf(file), onDone)
+    fun deleteFiles(files: List<File>, onDone: (Result<Unit>) -> Unit = {}) = deleteFilesImpl(files, onDone)
+    fun createFolder(name: String, onDone: (Result<Unit>) -> Unit = {}) = createFolderImpl(name, onDone)
+    fun createFile(name: String, onDone: (Result<Unit>) -> Unit = {}) = createFileImpl(name, onDone)
+    fun chmodFile(file: File, mode: Int, onDone: (Result<Unit>) -> Unit = {}) = chmodFileImpl(file, mode, onDone)
+    fun renameFile(file: File, newName: String, onDone: (Result<File>) -> Unit = {}) =
+        renameFileImpl(file, newName, onDone)
+    fun batchRename(items: List<BatchRenameItem>, onDone: (Result<Int>) -> Unit = {}) =
+        batchRenameImpl(items, onDone)
+    fun undo(onDone: (Result<Unit>) -> Unit = {}) = undoImpl(onDone)
+    fun redo(onDone: (Result<Unit>) -> Unit = {}) = redoImpl(onDone)
+    fun setFileModified(file: File, millis: Long, onDone: (Result<Unit>) -> Unit = {}) =
+        setFileModifiedImpl(file, millis, onDone)
+    fun openFile(context: Context, file: File) = openFileImpl(context, file)
+
+    // Archive extraction & compression delegates (BrowserArchiveActions.kt)
+    fun startCompress(
+        context: Context,
+        name: String = "archive.zip",
+        format: CompressFormat = CompressFormat.ZIP,
+        password: String = "",
+        encryptHeader: Boolean = true,
+        destDir: File = _state.value.currentDir,
+        levelOverride: Int? = null,
+        splitSizeBytes: Long = 0L,
+        onDone: (Result<Unit>) -> Unit = {}
+    ) = startCompressImpl(context, name, format, password, encryptHeader, destDir, levelOverride, splitSizeBytes, onDone)
+
+    fun startExtractTo(
+        context: Context,
+        file: File,
+        destDir: File,
+        password: String = "",
+        relaxLimits: Boolean = false,
+        onDone: (Result<Unit>, File) -> Unit = { _, _ -> }
+    ) = startExtractToImpl(context, file, destDir, password, relaxLimits, onDone)
+
+    suspend fun listSubfolders(dir: File): List<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val elevated = elevationEngine()
+            val isRestrictedAndroid = isAndroidDataOrObbPath(dir.absolutePath) &&
+                !isOwnAppExternalDataPath(dir.absolutePath)
+            repo.listDir(
+                dir,
+                SortBy.NAME,
+                ascending = true,
+                foldersFirst = true,
+                elevated = elevated,
+                elevatedFirst = elevated != null && ((canBrowseSystem() && isSystemPath(dir)) || isRestrictedAndroid)
+            )
+                .filter { it.isDirectory && (!_state.value.hideHidden || !it.name.startsWith(".")) }
+                .map { it.file }
+        }.getOrDefault(emptyList())
+    }
+
+    fun selectedFiles(): List<File> {
+        val sel = _state.value.selected
+        return _state.value.items.filter { sel.contains(it.file.absolutePath) }.map { it.file }
+    }
+
+    override fun onCleared() {
+        undoRedo.clear()
+        dismissConflictImpl()
+        stopWatching()
+        safVolumeController.stop()
+    }
+}

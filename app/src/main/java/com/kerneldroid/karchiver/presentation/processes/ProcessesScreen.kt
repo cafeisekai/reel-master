@@ -1,0 +1,373 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class
+)
+
+package com.kerneldroid.karchiver.presentation.processes
+
+import com.kerneldroid.karchiver.presentation.components.AppSymbols
+import com.kerneldroid.karchiver.presentation.components.AppSymbol
+import com.kerneldroid.karchiver.presentation.components.Icon
+
+import com.kerneldroid.karchiver.data.formatBytes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.IconButton
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import com.kerneldroid.karchiver.ui.theme.LocalMicroAnimationsEnabled
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kerneldroid.karchiver.R
+import com.kerneldroid.karchiver.data.archive.ArchiveTask
+import com.kerneldroid.karchiver.data.archive.TaskKind
+import com.kerneldroid.karchiver.data.archive.TaskManager
+import com.kerneldroid.karchiver.data.archive.TaskStatus
+import com.kerneldroid.karchiver.presentation.components.RoundedTopScaffold
+import com.kerneldroid.karchiver.presentation.components.SectionHeader
+
+private fun kindIcon(kind: TaskKind): AppSymbol = when (kind) {
+    TaskKind.EXTRACT -> AppSymbols.FolderOpen
+    TaskKind.COMPRESS -> AppSymbols.Archive
+    TaskKind.COPY -> AppSymbols.ContentCopy
+    TaskKind.MOVE -> AppSymbols.ContentCut
+}
+
+@StringRes
+private fun activeStatusRes(status: TaskStatus): Int = when (status) {
+    TaskStatus.RUNNING -> R.string.archive_status_running
+    else -> R.string.archive_status_queued
+}
+
+@StringRes
+private fun finishedStatusRes(status: TaskStatus): Int = when (status) {
+    TaskStatus.DONE -> R.string.archive_status_done
+    TaskStatus.FAILED -> R.string.archive_status_failed
+    TaskStatus.PAUSED -> R.string.low_space_zip_phase_paused
+    else -> R.string.archive_status_cancelled
+}
+
+private fun finishedStatusIcon(status: TaskStatus): AppSymbol = when (status) {
+    TaskStatus.DONE -> AppSymbols.CheckCircle
+    TaskStatus.FAILED -> AppSymbols.ErrorOutline
+    else -> AppSymbols.Cancel
+}
+
+@Composable
+fun ProcessesScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    barLifted: Boolean = false,
+
+) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val tasks by TaskManager.tasks.collectAsStateWithLifecycle()
+    val activeCount by TaskManager.activeCount.collectAsStateWithLifecycle()
+
+    val active = tasks.filter { it.isActive }
+    val finished = tasks.filter { !it.isActive }
+
+    RoundedTopScaffold(
+        modifier = modifier,
+        barLifted = barLifted,
+        topBar = {
+            TopAppBar(
+
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent
+                ),
+                title = { Text(stringResource(R.string.archive_processes_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(AppSymbols.ArrowBack, stringResource(R.string.archive_back))
+                    }
+                },
+                actions = {
+                    if (finished.isNotEmpty()) {
+                        IconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey); TaskManager.clearFinished() }) {
+                            Icon(AppSymbols.Close, stringResource(R.string.archive_clear_finished))
+                        }
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (active.isEmpty() && finished.isEmpty()) {
+                ProcessesEmptyState()
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+                ) {
+                    if (active.isNotEmpty()) {
+                        item(key = "active-header") {
+                            SectionLabel(stringResource(R.string.archive_section_active), activeCount)
+                        }
+                        itemsIndexed(active, key = { _, task -> "active-${task.id}" }) { index, task ->
+                            ActiveTaskRow(task, context, index, active.size)
+                        }
+                    }
+                    if (finished.isNotEmpty()) {
+                        item(key = "finished-header") {
+                            SectionLabel(stringResource(R.string.archive_section_finished), finished.size)
+                        }
+                        itemsIndexed(finished, key = { _, task -> "finished-${task.id}" }) { index, task ->
+                            FinishedTaskRow(task, context, index, finished.size)
+                        }
+                    }
+                    item {
+                        Spacer(Modifier.navigationBarsPadding())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(title: String, count: Int) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        SectionHeader(title = title, count = count)
+    }
+}
+
+@Composable
+private fun ActiveTaskRow(task: ArchiveTask, context: android.content.Context, index: Int, count: Int) {
+    val statusLabel = stringResource(activeStatusRes(task.status))
+    val fraction = task.fraction
+    SegmentedListItem(
+        onClick = {},
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        leadingContent = {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(kindIcon(task.kind), null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        },
+        trailingContent = {
+            if (task.cooperativePause) {
+                TextButton(onClick = { TaskManager.cancel(task.id) }) {
+                    Text(stringResource(R.string.low_space_zip_pause))
+                }
+            } else {
+                IconButton(onClick = { TaskManager.cancel(task.id) }) {
+                    Icon(AppSymbols.Close, stringResource(R.string.archive_cancel))
+                }
+            }
+        }
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            if (task.subtitle.isNotBlank()) {
+                Text(
+                    text = task.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            if (fraction != null) {
+                val animatedFraction by animateFloatAsState(
+                    targetValue = fraction.coerceIn(0f, 1f),
+                    animationSpec = if (LocalMicroAnimationsEnabled.current) ProgressIndicatorDefaults.ProgressAnimationSpec else snap(),
+                    label = "taskProgress"
+                )
+                LinearWavyProgressIndicator(
+                    progress = { animatedFraction },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val doneStr = formatBytes(task.done)
+                val totalStr = formatBytes(task.total)
+                var sizeText = context.resources.getString(R.string.archive_progress_of, doneStr, totalStr)
+                if (!task.speedText.isNullOrBlank()) {
+                    sizeText = context.resources.getString(R.string.archive_progress_detail, sizeText, task.speedText)
+                }
+                if (!task.etaText.isNullOrBlank()) {
+                    sizeText = context.resources.getString(R.string.archive_progress_detail, sizeText, task.etaText)
+                }
+                Text(
+                    text = sizeText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinishedTaskRow(task: ArchiveTask, context: android.content.Context, index: Int, count: Int) {
+    val statusLabel = stringResource(finishedStatusRes(task.status))
+    val (badgeBg, badgeFg) = when (task.status) {
+        TaskStatus.DONE -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        TaskStatus.FAILED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val sizeSuffix = if (task.total > 0L) formatBytes(task.total) else null
+    val subtitleLine = listOfNotNull(task.subtitle.takeIf { it.isNotBlank() }, sizeSuffix).joinToString(" • ")
+    SegmentedListItem(
+        onClick = {},
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        leadingContent = {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(badgeBg, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(finishedStatusIcon(task.status), null, tint = badgeFg)
+            }
+        },
+        trailingContent = {
+            IconButton(onClick = { TaskManager.remove(task.id) }) {
+                Icon(AppSymbols.Close, stringResource(R.string.archive_remove))
+            }
+        }
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = badgeBg,
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            if (subtitleLine.isNotEmpty()) {
+                Text(
+                    text = subtitleLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (task.status == TaskStatus.FAILED && !task.message.isNullOrBlank()) {
+                Text(
+                    text = task.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProcessesEmptyState() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.archive_no_tasks),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = stringResource(R.string.archive_no_tasks_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}

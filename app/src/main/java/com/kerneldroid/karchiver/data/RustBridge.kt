@@ -1,0 +1,171 @@
+package com.kerneldroid.karchiver.data
+
+object RustBridge {
+    const val CODE_OK: Int = 0
+    const val CODE_CANCELLED: Int = 2
+
+    @Volatile
+    private var loaded: Boolean? = null
+
+    fun isLoaded(): Boolean {
+        loaded?.let { return it }
+        val result = try { System.loadLibrary("karchiver_rs"); true } catch (_: Throwable) { false }
+        loaded = result
+        return result
+    }
+
+    @JvmStatic external fun setLogFile(path: String)
+    @JvmStatic external fun compress(taskId: Long, srcPaths: Array<String>, destPath: String, level: Int): Int
+    @JvmStatic external fun compressWithPasswordOptions(taskId: Long, srcPaths: Array<String>, destPath: String, level: Int, password: ByteArray, encryptHeader: Boolean): Int
+    @JvmStatic external fun compressWithFullOptions(taskId: Long, srcPaths: Array<String>, destPath: String, level: Int, password: ByteArray, encryptHeader: Boolean, splitSizeBytes: Long): Int
+    @JvmStatic external fun extract(taskId: Long, archivePath: String, destDir: String): Int
+    @JvmStatic external fun extractWithPassword(taskId: Long, archivePath: String, destDir: String, password: ByteArray): Int
+    @JvmStatic external fun extractWithLimits(archivePath: String, destDir: String, password: ByteArray, taskId: Long, relaxLimits: Boolean): Int
+    @JvmStatic external fun extractFiltered(taskId: Long, archivePath: String, destDir: String, names: Array<String>): Int
+    @JvmStatic external fun extractFilteredWithPassword(taskId: Long, archivePath: String, destDir: String, names: Array<String>, password: ByteArray): Int
+    @JvmStatic external fun extractFilteredWithLimits(taskId: Long, archivePath: String, destDir: String, names: Array<String>, password: ByteArray, relaxLimits: Boolean): Int
+    @JvmStatic external fun listArchiveDetailed(archivePath: String): String
+    @JvmStatic external fun listArchiveDetailedWithPassword(archivePath: String, password: ByteArray): String
+    @JvmStatic external fun testArchive(taskId: Long, archivePath: String): String
+    @JvmStatic external fun testArchiveWithPassword(taskId: Long, archivePath: String, password: ByteArray): String
+    @JvmStatic external fun extractFd(taskId: Long, fd: Int, destDir: String, nameHint: String): Int
+    @JvmStatic external fun extractWithPasswordFd(taskId: Long, fd: Int, destDir: String, password: ByteArray, nameHint: String): Int
+    @JvmStatic external fun listArchiveDetailedFd(fd: Int, nameHint: String): String
+    @JvmStatic external fun listArchiveDetailedWithPasswordFd(fd: Int, password: ByteArray, nameHint: String): String
+    @JvmStatic external fun testArchiveFd(taskId: Long, fd: Int, nameHint: String): String
+    @JvmStatic external fun testArchiveWithPasswordFd(taskId: Long, fd: Int, password: ByteArray, nameHint: String): String
+    @JvmStatic external fun searchArchiveContent(archivePath: String, needle: String, caseSensitive: Boolean, maxBytes: Long, password: ByteArray): String
+    @JvmStatic external fun searchArchiveContentFd(fd: Int, needle: String, caseSensitive: Boolean, maxBytes: Long, password: ByteArray, nameHint: String): String
+    @JvmStatic external fun deleteArchiveEntries(archivePath: String, names: Array<String>)
+    @JvmStatic external fun deleteArchiveEntriesWithPassword(archivePath: String, names: Array<String>, password: ByteArray)
+    @JvmStatic external fun deleteArchiveEntriesWithTask(taskId: Long, archivePath: String, names: Array<String>, password: ByteArray)
+    @JvmStatic external fun renameArchiveEntry(archivePath: String, from: String, to: String)
+    @JvmStatic external fun renameArchiveEntryWithPassword(archivePath: String, from: String, to: String, password: ByteArray)
+    @JvmStatic external fun renameArchiveEntryWithTask(taskId: Long, archivePath: String, from: String, to: String, password: ByteArray)
+    @JvmStatic external fun addFilesToArchive(archivePath: String, srcPaths: Array<String>, destDir: String)
+    @JvmStatic external fun addFilesToArchiveWithPassword(archivePath: String, srcPaths: Array<String>, destDir: String, password: ByteArray)
+    @JvmStatic external fun addFilesToArchiveWithTask(taskId: Long, archivePath: String, srcPaths: Array<String>, destDir: String, password: ByteArray)
+    @JvmStatic external fun setArchiveEntryMeta(archivePath: String, name: String, modifiedMillis: Long, mode: Int, password: ByteArray)
+    @JvmStatic external fun setArchiveEntryMetaWithTask(taskId: Long, archivePath: String, name: String, modifiedMillis: Long, mode: Int, password: ByteArray)
+    @JvmStatic external fun readArchiveEntryBytes(taskId: Long, archivePath: String, entryName: String, password: ByteArray, maxBytes: Long): ByteArray
+    @JvmStatic external fun readArchiveEntryBytesFd(taskId: Long, fd: Int, entryName: String, password: ByteArray, maxBytes: Long, nameHint: String): ByteArray
+    @JvmStatic external fun updateArchiveEntryBytes(taskId: Long, archivePath: String, entryName: String, content: ByteArray, password: ByteArray)
+    @JvmStatic external fun takeLastArchiveEditNotice(): String?
+    @JvmStatic external fun takeArchiveEditNoticeForTask(taskId: Long): String?
+    /** 0 moved, 1 conflict, 2 unavailable with no change, 3 I/O failure. */
+    @JvmStatic external fun lowspaceRenameNoReplace(sourcePath: String, outputPath: String): Int
+    @JvmStatic external fun lowspaceInspectJson(archivePath: String): String
+    @JvmStatic external fun lowspaceExtractJson(
+        archivePath: String,
+        destDir: String,
+        journalDir: String,
+        password: ByteArray,
+        deleteAfter: Boolean,
+        requirePunchHole: Boolean,
+    ): String
+    @JvmStatic external fun lowspaceRestoreZipJson(
+        truncatedPath: String,
+        tailPath: String,
+        outputPath: String,
+        expectedTailSha256: String,
+    ): String
+    @JvmStatic external fun lowspaceSupportsPunchHole(dirPath: String): Boolean
+    /** Returns punched logical byte count (>= 0), or -1 if unsupported or failed. */
+    @JvmStatic external fun lowspacePunchHoleFd(fd: Int, start: Long, end: Long, blksize: Long): Long
+    @JvmStatic external fun getTaskProgress(taskId: Long): LongArray
+    @JvmStatic external fun cancelTask(taskId: Long)
+
+    fun consumeLastArchiveEditNotice(): String? {
+        if (!isLoaded()) return null
+        return try {
+            takeLastArchiveEditNotice()?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun consumeArchiveEditNotice(taskId: Long): String? {
+        if (!isLoaded()) return null
+        return try {
+            val notice = if (taskId != 0L) takeArchiveEditNoticeForTask(taskId) else takeLastArchiveEditNotice()
+            notice?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+}
+
+enum class ArchiveKdfNoticeKind { UPGRADED, PRESERVED, CAPPED, WEAK_DETECTED }
+
+data class ArchiveKdfNotice(
+    val kind: ArchiveKdfNoticeKind,
+    val effectivePower: Int,
+    val sourcePower: Int? = null
+)
+
+internal fun parseArchiveEditSecurityNotice(raw: String?): ArchiveKdfNotice? {
+    val value = raw?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    val parts = value.split(':')
+    return when (parts.firstOrNull()) {
+        "7z_kdf_upgraded" -> {
+            val from = parts.getOrNull(1)?.toIntOrNull()
+            val to = parts.getOrNull(2)?.toIntOrNull() ?: return null
+            ArchiveKdfNotice(ArchiveKdfNoticeKind.UPGRADED, effectivePower = to, sourcePower = from)
+        }
+        "7z_kdf_preserved" -> {
+            val power = parts.getOrNull(1)?.toIntOrNull() ?: return null
+            ArchiveKdfNotice(ArchiveKdfNoticeKind.PRESERVED, effectivePower = power)
+        }
+        "7z_kdf_capped" -> {
+            val from = parts.getOrNull(1)?.toIntOrNull()
+            val to = parts.getOrNull(2)?.toIntOrNull() ?: return null
+            ArchiveKdfNotice(ArchiveKdfNoticeKind.CAPPED, effectivePower = to, sourcePower = from)
+        }
+        "7z_kdf_weak" -> {
+            val from = parts.getOrNull(1)?.toIntOrNull() ?: return null
+            val to = parts.getOrNull(2)?.toIntOrNull() ?: 19
+            ArchiveKdfNotice(ArchiveKdfNoticeKind.WEAK_DETECTED, effectivePower = to, sourcePower = from)
+        }
+        else -> null
+    }
+}
+
+internal fun formatArchiveEditSecurityNotice(context: android.content.Context, raw: String?): String? {
+    val parsed = parseArchiveEditSecurityNotice(raw) ?: return null
+    return when (parsed.kind) {
+        ArchiveKdfNoticeKind.UPGRADED ->
+            context.getString(com.kerneldroid.karchiver.R.string.archive_kdf_upgraded, parsed.effectivePower)
+        ArchiveKdfNoticeKind.PRESERVED ->
+            context.getString(com.kerneldroid.karchiver.R.string.archive_kdf_preserved, parsed.effectivePower)
+        ArchiveKdfNoticeKind.CAPPED ->
+            context.getString(com.kerneldroid.karchiver.R.string.archive_kdf_capped, parsed.effectivePower)
+        ArchiveKdfNoticeKind.WEAK_DETECTED ->
+            context.getString(
+                com.kerneldroid.karchiver.R.string.archive_kdf_weak_detected,
+                parsed.sourcePower ?: 0,
+                parsed.effectivePower
+            )
+    }
+}
+
+internal inline fun <T> withWipedPassword(password: String, block: (ByteArray) -> T): T {
+    val bytes = password.toByteArray(Charsets.UTF_8)
+    try { return block(bytes) } finally { bytes.fill(0) }
+}
+
+internal inline fun <T> withWipedPasswordSource(
+    password: String?,
+    passwordChars: CharArray?,
+    block: (ByteArray) -> T
+): T {
+    if (passwordChars != null) {
+        val bb = Charsets.UTF_8.encode(java.nio.CharBuffer.wrap(passwordChars))
+        val bytes = ByteArray(bb.remaining())
+        bb.get(bytes)
+        if (bb.hasArray()) bb.array().fill(0)
+        try { return block(bytes) } finally { bytes.fill(0) }
+    }
+    return withWipedPassword(password.orEmpty(), block)
+}
+
