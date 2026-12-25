@@ -88,6 +88,20 @@ android {
                 .let { signingConfig = it }
         }
     }
+    buildTypes {
+        // Dipadatkan R8 seperti rilis, tetapi untuk emulator dan bisa diarahkan ke server tiruan. Tidak pernah diterbitkan.
+        create("rilisuji") {
+            initWith(getByName("release"))
+            ndk { abiFilters.clear(); abiFilters += "x86_64" }
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+    sourceSets.getByName("rilisuji") {
+        java.srcDir("src/debug/java")
+        res.srcDir("src/debug/res")
+        manifest.srcFile("src/debug/AndroidManifest.xml")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

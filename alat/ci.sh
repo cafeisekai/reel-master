@@ -60,7 +60,9 @@ periksa() { # tanda tangan, paket, versi, ABI
 
 bangun_debug() { # APK uji, lalu APK yang sama dengan versi lebih baru untuk menguji pembaruan
   catat debug "${G[@]}" :app:assembleDebug :app:assembleDebugAndroidTest -Preel.abi=x86_64
-  mkdir -p keluaran/uji; cp app/build/outputs/apk/debug/app-debug.apk keluaran/uji/lama.apk
+  catat rilisuji "${G[@]}" :app:assembleRilisuji -Preel.abi=x86_64
+  mkdir -p keluaran/uji; cp app/build/outputs/apk/rilisuji/app-rilisuji.apk keluaran/uji/rilisuji.apk
+  cp app/build/outputs/apk/debug/app-debug.apk keluaran/uji/lama.apk
   echo 99.0.0 > versi
   catat debug2 "${G[@]}" :app:assembleDebug -Preel.abi=x86_64
   cp app/build/outputs/apk/debug/app-debug.apk keluaran/uji/baru.apk

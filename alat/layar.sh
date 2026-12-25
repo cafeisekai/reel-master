@@ -3,7 +3,7 @@
 set -euo pipefail
 P=io.github.cafeisekai.reelmaster
 O=keluaran/layar
-adb install -r -g keluaran/uji/lama.apk
+adb install -r -g keluaran/uji/rilisuji.apk # dipadatkan R8 seperti rilis
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell cmd uimode night yes
 adb shell wm size 1080x2400; adb shell wm density 440
@@ -66,14 +66,16 @@ adb logcat -d > catatan/logcat.txt
 if grep -q "kunci-tiruan-" catatan/logcat.txt; then echo "KUNCI BOCOR DI LOG"; grep -n "kunci-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
 if grep -E "ANR in $P|FATAL EXCEPTION" catatan/logcat.txt; then grep -A25 "FATAL EXCEPTION" catatan/logcat.txt | head -60; exit 1; fi
 # Uji bawaan KArchiver di perangkat.
+adb install -r -g keluaran/uji/lama.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am force-stop $P
-timeout 900 adb shell am instrument -w -r $P.test/androidx.test.runner.AndroidJUnitRunner > catatan/instrumen.txt || true
-grep -E "^(OK|FAILURES|Tests run)|INSTRUMENTATION_CODE|shortMsg" catatan/instrumen.txt || true
-grep -B12 "INSTRUMENTATION_STATUS_CODE: -2" catatan/instrumen.txt | grep -E "status: test=|class=|stack=" | head -60 || true
+timeout 900 adb shell am instrument -w -r $P.test/androidx.test.runner.AndroidJUnitRunner > $O/instrumen.txt || true
+grep -E "^(OK|FAILURES|Tests run)|shortMsg" $O/instrumen.txt || true
 
 # Pembaruan sungguhan: unduh, batalkan sekali, "Pasang lagi" tidak boleh mengunduh, lalu terpasang.
-adb install -r -g keluaran/uji/lama.apk
+# Dianggap milik pemasang lain, supaya Android menampilkan dialog persetujuan (tanpa itu langsung terpasang).
+adb push -q keluaran/uji/lama.apk /data/local/tmp/lama.apk; adb uninstall $P >/dev/null
+adb shell pm install -g -i com.android.shell --update-ownership /data/local/tmp/lama.apk
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
 adb shell am broadcast -n $P/io.github.cafeisekai.reelmaster.SetelUji --es rilis http://localhost:8088/latest.json --es alamat http://localhost:8088 --es kunci "kunci-tiruan-$(printf 'x%.0s' {1..30})"
@@ -82,10 +84,14 @@ unduhan() { grep -c "GET /baru.apk" catatan/server-tiruan.log || true; }
 potret 20-tawaran
 ketuk "Unduh"; sleep 15; potret 21-siap
 A=$(unduhan)
-ketuk "Pasang"; sleep 8; potret 22-dialog-sistem
-adb shell input keyevent BACK; sleep 5; potret 23-dibatalkan
-ketuk "Pasang lagi"; sleep 8; potret 24-dialog-lagi
-[ "$(unduhan)" = "$A" ] || { echo "MENGUNDUH ULANG"; exit 1; }
+ketuk "Pasang"; sleep 8; adb exec-out screencap -p > $O/22-dialog-sistem.png
+if adb shell dumpsys package $P | grep -q versionName=99.0.0; then echo "TERPASANG TANPA DIALOG: jalur batal tidak teruji"
+else
+  adb shell input keyevent BACK; sleep 5; potret 23-dibatalkan
+  ketuk "Pasang lagi"; sleep 8; adb exec-out screencap -p > $O/24-dialog-lagi.png
+  [ "$(unduhan)" = "$A" ] || { echo "MENGUNDUH ULANG"; exit 1; }
+  echo "PASANG LAGI TANPA UNDUH, unduhan: $A"
+fi
 ketuk_salah_satu() {
   local t b
   for t in "$@"; do b=$(letak "$t"); if [ -n "$b" ]; then adb shell input tap $b; return 0; fi; done
