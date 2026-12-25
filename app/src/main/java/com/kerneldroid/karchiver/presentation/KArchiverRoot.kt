@@ -88,8 +88,11 @@ object RootRoute {
     const val PROCESSES = "processes"
 }
 
-/** Tempat yang diminta pemilih lokasi: layar KArchiver, dan bila perlu penyimpanan atau folder tertentu. */
-data class MintaBerkas(val rute: String, val volume: AppVolume? = null, val jalur: File? = null)
+/**
+ * Tempat yang diminta pemilih lokasi: layar KArchiver, dan bila perlu penyimpanan atau folder tertentu.
+ * [lanjut]: datang dari lokasi lain, jadi folder terakhir di penyimpanan itu dipertahankan.
+ */
+data class MintaBerkas(val rute: String, val volume: AppVolume? = null, val jalur: File? = null, val lanjut: Boolean = false)
 
 @Composable
 fun KArchiverRoot(
@@ -130,7 +133,7 @@ fun KArchiverRoot(
         val tujuan = minta ?: return@LaunchedEffect
         if (!ready) return@LaunchedEffect
         val rute = tujuan.rute
-        tujuan.volume?.let(vm::switchVolume)
+        tujuan.volume?.takeUnless { tujuan.lanjut && vm.state.value.currentDir.startsWith(it.root) }?.let(vm::switchVolume)
         tujuan.jalur?.let { jalur ->
             val dir = withContext(Dispatchers.IO) {
                 (if (jalur.isDirectory) jalur else jalur.parentFile)?.takeIf { it.isDirectory }

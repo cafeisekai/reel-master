@@ -76,6 +76,18 @@ adb shell cmd locale set-app-locales $P --user 0 --locales en # uji KArchiver me
 adb shell am force-stop $P
 timeout 900 adb shell am instrument -w -r $P.test/androidx.test.runner.AndroidJUnitRunner > $O/instrumen.txt || true
 grep -E "^(OK|FAILURES|Tests run)|shortMsg" $O/instrumen.txt || true
+grep -q "^Tests run\|^OK (" $O/instrumen.txt || { echo "UJI PERANGKAT TIDAK SELESAI"; exit 1; }
+# Uji yang gagal diulang sekali sendirian: emulator CI kadang terlalu lambat untuk batas waktunya.
+python3 alat/uji_gagal.py $O/instrumen.txt > catatan/gagal.txt
+GAGAL=
+while read -r u; do
+  echo "ULANG $u"
+  adb shell am force-stop $P </dev/null
+  timeout 300 adb shell am instrument -w -r -e class "'$u'" $P.test/androidx.test.runner.AndroidJUnitRunner </dev/null > catatan/ulang.txt || true
+  cat catatan/ulang.txt >> $O/ulang.txt
+  if grep -q "^OK (" catatan/ulang.txt; then echo "  lulus saat diulang"; else echo "UJI PERANGKAT GAGAL: $u"; GAGAL=1; fi
+done < catatan/gagal.txt
+[ -z "$GAGAL" ] || exit 1
 
 # Pembaruan sungguhan: unduh, batalkan sekali, "Pasang lagi" tidak boleh mengunduh, lalu terpasang.
 # Dianggap milik pemasang lain, supaya Android menampilkan dialog persetujuan (tanpa itu langsung terpasang).

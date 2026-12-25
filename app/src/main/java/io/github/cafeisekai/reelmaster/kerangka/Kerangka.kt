@@ -143,7 +143,7 @@ fun Kerangka(fileMasuk: File?, saatFileMasuk: () -> Unit) {
         saatLokasi = { l, m ->
             pilihLokasi = false
             if (l == Lokasi.PENYIMPANAN) vm.clearSelection()
-            minta = m
+            minta = m?.copy(lanjut = lokasi != Lokasi.PENYIMPANAN)
             lokasi = l
         },
     )
