@@ -11,8 +11,8 @@ import androidx.core.content.edit
 import java.util.Locale
 
 enum class AppLanguage(val id: String, val tag: String?) {
-    INDONESIAN("id", "id"),
     SYSTEM("system", null),
+    INDONESIAN("id", "id"),
     ENGLISH("en", "en"),
     RUSSIAN("ru", "ru"),
     CHINESE("zh", "zh-CN");
@@ -20,7 +20,7 @@ enum class AppLanguage(val id: String, val tag: String?) {
     val locale: Locale? get() = tag?.let(Locale::forLanguageTag)
 
     companion object {
-        fun fromId(id: String?): AppLanguage = entries.firstOrNull { it.id == id } ?: INDONESIAN
+        fun fromId(id: String?): AppLanguage = entries.firstOrNull { it.id == id } ?: SYSTEM
 
         fun fromTag(tag: String?): AppLanguage {
             val language = tag?.let(Locale::forLanguageTag)?.language ?: return SYSTEM
@@ -37,18 +37,22 @@ object LocaleStore {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Belum pernah memilih = Bahasa Indonesia. */
+    private fun tersimpan(context: Context): AppLanguage =
+        prefs(context).getString(KEY_LANGUAGE, null)?.let(AppLanguage::fromId) ?: AppLanguage.INDONESIAN
+
     fun selected(context: Context): AppLanguage {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
             val first = locales?.takeUnless { it.isEmpty }?.get(0)
             if (first != null) return AppLanguage.fromTag(first.toLanguageTag())
         }
-        return AppLanguage.fromId(prefs(context).getString(KEY_LANGUAGE, null))
+        return tersimpan(context)
     }
 
     fun wrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
-        val locale = AppLanguage.fromId(prefs(base).getString(KEY_LANGUAGE, null)).locale ?: return base
+        val locale = tersimpan(base).locale ?: return base
         val config = Configuration(base.resources.configuration).apply {
             setLocale(locale)
             setLocales(LocaleList(locale))
@@ -60,7 +64,7 @@ object LocaleStore {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val manager = context.getSystemService(LocaleManager::class.java) ?: return
         if (!manager.applicationLocales.isEmpty) return
-        val stored = AppLanguage.fromId(prefs(context).getString(KEY_LANGUAGE, null))
+        val stored = tersimpan(context)
         stored.locale?.let { manager.applicationLocales = LocaleList(it) }
     }
 

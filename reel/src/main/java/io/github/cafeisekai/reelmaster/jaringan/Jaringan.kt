@@ -118,7 +118,7 @@ class Jaringan(private val setelan: Setelan, private val brankas: Brankas) {
             val url = teks.trim().trimEnd('/')
             if (url.isEmpty() || url == VPS) return ""
             val sah = Regex("https://[A-Za-z0-9.-]+(:\\d+)?").matches(url) ||
-                (BuildConfig.DEBUG && Regex("http://(10\\.0\\.2\\.2|localhost|127\\.0\\.0\\.1)(:\\d+)?").matches(url))
+                (BuildConfig.DEBUG && Regex("http://(localhost|127\\.0\\.0\\.1)(:\\d+)?").matches(url))
             require(sah) { "Alamat harus seperti https://vps.contoh.com" }
             return url
         }

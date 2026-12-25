@@ -70,6 +70,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.sshj)
     implementation(libs.bouncycastle)
+    // Dibawa sshj; versinya disamakan supaya kelasnya tidak ganda.
+    implementation(libs.bouncycastle.util)
+    implementation(libs.bouncycastle.pkix)
     implementation(libs.slf4j.nop)
     implementation(project(":terminal-emulator"))
     implementation(project(":terminal-view"))

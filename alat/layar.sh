@@ -26,10 +26,11 @@ print(*r)" "$1") || { echo "TIDAK KETEMU: $1"; adb exec-out screencap -p > "$O/h
 }
 python3 alat/server_tiruan.py 8088 > catatan/server-tiruan.log 2>&1 &
 trap 'kill %1' EXIT
+adb reverse tcp:8088 tcp:8088
 UTAMA=$P/com.kerneldroid.karchiver.MainActivity
 adb shell am start -W -n $UTAMA
 potret 00-tanpa-kunci 8
-adb shell am broadcast -n $P/io.github.cafeisekai.reelmaster.SetelUji --es alamat http://10.0.2.2:8088 --es kunci "kunci-tiruan-$(printf 'x%.0s' {1..30})"
+adb shell am broadcast -n $P/io.github.cafeisekai.reelmaster.SetelUji --es alamat http://localhost:8088 --es kunci "kunci-tiruan-$(printf 'x%.0s' {1..30})"
 adb shell am force-stop $P
 adb shell am start -W -n $UTAMA
 potret 01-file 10

@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import io.github.cafeisekai.reelmaster.jaringan.Jaringan
 
-/** adb shell am broadcast -n .../io.github.cafeisekai.reelmaster.SetelUji --es alamat http://10.0.2.2:8088 --es kunci ... */
+/** adb shell am broadcast -n .../io.github.cafeisekai.reelmaster.SetelUji --es alamat http://localhost:8088 --es kunci ... */
 class SetelUji : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         intent.getStringExtra("alamat")?.let {
