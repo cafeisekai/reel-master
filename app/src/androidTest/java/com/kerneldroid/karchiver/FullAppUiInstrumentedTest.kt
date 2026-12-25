@@ -163,11 +163,8 @@ class FullAppUiInstrumentedTest {
                 compose.onAllNodesWithText("beta.txt").fetchSemanticsNodes().isNotEmpty()
             }
 
-            compose.onNodeWithContentDescription(createDesc).performClick()
-            compose.waitUntil(5_000) {
-                compose.onAllNodesWithText(newFolderLabel).fetchSemanticsNodes().isNotEmpty()
-            }
-            compose.onNodeWithText(newFolderLabel).performClick()
+            // Tombol + di Reel Master langsung membuat folder, tanpa menu.
+            compose.onNodeWithContentDescription(newFolderLabel).performClick()
             compose.waitUntil(5_000) {
                 compose.onAllNodesWithText(createDesc).fetchSemanticsNodes().isNotEmpty()
             }
