@@ -1,0 +1,13 @@
+# sshj memilih algoritma lewat nama kelas BouncyCastle.
+-keep class org.bouncycastle.jcajce.provider.** { *; }
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class net.schmizz.sshj.** { *; }
+-keep class com.hierynomus.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn net.schmizz.**
+-dontwarn com.hierynomus.**
+-dontwarn org.slf4j.**
+-dontwarn javax.naming.**
+-dontwarn org.ietf.jgss.**
+-dontwarn javax.security.auth.login.**
+-dontwarn sun.security.**

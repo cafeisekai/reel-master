@@ -1,0 +1,8 @@
+folder folder-open folder-plus folder-input folder-tree folder-lock file file-text file-video file-image file-plus file-archive files image images film clapperboard video play pause square rotate-ccw rotate-cw refresh-cw
+sliders-horizontal list-filter layout-grid layout-list list arrow-up arrow-down arrow-left arrow-right arrow-up-down arrow-down-a-z chevron-right chevron-left chevron-down chevron-up chevrons-up-down
+search x check check-check circle circle-check circle-dot circle-minus circle-alert circle-x circle-help triangle-alert info plus minus ellipsis-vertical ellipsis
+trash-2 pencil tag tags user user-round users merge copy clipboard clipboard-paste clipboard-list share-2 link external-link download upload cloud-upload cloud-download send
+settings server server-cog server-off terminal square-terminal cpu memory-stick hard-drive network activity gauge database globe wifi wifi-off
+key-round lock lock-open fingerprint eye eye-off shield shield-check bell bell-off bell-ring smartphone usb star history clock timer calendar house
+palette type languages captions sparkles scroll-text book-open heart code scale package package-check package-open git-merge inbox loader loader-circle list-checks list-plus hourglass
+zap wrench plug unplug volume-2 volume-x maximize minimize maximize-2 repeat skip-forward skip-back sun moon keyboard grip-vertical move square-check square-check-big log-in cookie cloud archive brush-cleaning flask-conical monitor zoom-in circle-play arrow-left-right crop camera badge-check

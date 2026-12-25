@@ -17,8 +17,8 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "KArchiver"
-include(":app")
+rootProject.name = "ReelMaster"
+include(":app", ":reel", ":terminal-emulator", ":terminal-view")
 
 val karchiverTextDir = providers.gradleProperty("karchiver.tools.dir").orNull
     ?.let(::file)
