@@ -50,7 +50,9 @@ adb shell am force-stop $P
 adb shell am start -W -n $UTAMA
 potret 01-file 10
 ketuk "Remoter"; potret 02-remoter
-ketuk "Isi formulir"; potret 03-formulir 4; adb shell input keyevent BACK; sleep 2
+ketuk "Isi formulir"; potret 03-formulir 4; ketuk "Nama dasar (kosong = nama asli)"; adb shell input text Senja; potret 03b-playlist 4
+adb shell input keyevent BACK; sleep 2
+[ -z "$(letak "Nama dasar (kosong = nama asli)")" ] || { potret 03c-tanpa-papan-ketik 1; adb shell input keyevent BACK; sleep 2; }
 ketuk "Termux"; potret 04-termux
 ketuk "VPS"; potret 05-vps 7
 ketuk "Bersihkan ruang"; potret 06-ruang; adb shell input keyevent BACK; sleep 2
@@ -59,6 +61,13 @@ ketuk "Preset FFmpeg"; potret 08-preset 4; adb shell input keyevent BACK; sleep 
 ketuk "Konfigurasi Remoter"; potret 09-konfigurasi 4; adb shell input keyevent BACK; sleep 2
 ketuk "File"; sleep 2; ketuk "Hutan Lumut.Part-01.jpg"; potret 10a-gambar 4; adb shell input keyevent BACK; sleep 2
 ketuk "Perjalanan Senja.Part-01.mp4"; potret 10b-video 6; adb shell input keyevent BACK; sleep 2
+tahan() { # tekan lama, masuk mode pilih
+  local xy; xy=$(letak "$1"); [ -n "$xy" ] || { echo "TIDAK KETEMU: $1"; exit 1; }
+  # shellcheck disable=SC2086
+  set -- $xy; adb shell input swipe "$1" "$2" "$1" "$2" 900; sleep 2
+}
+tahan "Kereta Malam.Part-01.mp4"; ketuk "Playlist"; potret 10c-pilih-playlist 3
+ketuk "Hutan Lumut"; potret 10d-tambah-playlist 4; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2
 ketuk "Menu"; sleep 2; ketuk "Kreator Manager"; potret 10-kreator 4; adb shell input keyevent BACK; sleep 2
 ketuk "Media ReelOFF"; potret 11-lokasi
 ketuk "Penyimpanan HP"; potret 12-penyimpanan 5

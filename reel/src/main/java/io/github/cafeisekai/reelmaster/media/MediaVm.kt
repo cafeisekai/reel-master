@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,11 @@ sealed interface Jendela {
     data class NamaSatu(val id: String) : Jendela
     data class NamaBanyak(val ids: List<String>) : Jendela
     data class LabelMedia(val ids: List<String>) : Jendela
+    data class MenuPlaylist(val ids: List<String>) : Jendela
+    data class PilihPlaylist(val ids: List<String>) : Jendela
+    /** [hasil] null = pratinjau masih dihitung server. [dilewati] = media yang memang sudah di playlist itu. */
+    data class TambahPlaylist(val ids: List<String>, val seri: String, val dilewati: Int, val hasil: PratinjauTambah? = null) : Jendela
+    data class KeluarPlaylist(val ids: List<String>) : Jendela
     data class Pindah(val ids: List<String>) : Jendela
     data class Hapus(val ids: List<String>) : Jendela
     data class Info(val id: String) : Jendela
@@ -46,6 +52,9 @@ sealed interface Jendela {
     data class HapusFoto(val id: Int) : Jendela
 }
 
+/** Jawaban `dry` dari /v1/playlist: (id, nama baru) urut nomor part. */
+data class PratinjauTambah(val baris: List<Pair<String, String>>, val bentrok: Set<String>)
+
 sealed interface Tempat {
     data object Daftar : Tempat
     data object Kreator : Tempat
@@ -53,6 +62,7 @@ sealed interface Tempat {
 }
 
 private const val SERVER_LAMA = "Server perlu diperbarui supaya kreator bisa diubah."
+private const val SERVER_LAMA_PLAYLIST = "Server perlu diperbarui supaya playlist bisa diubah."
 
 /** Seluruh keadaan Media ReelOFF. Hidup selama Activity, jadi tidak hilang saat pindah tab. */
 class MediaVm : ViewModel() {
@@ -60,6 +70,7 @@ class MediaVm : ViewModel() {
     private val kisiSimpanan = Reel.setelan.saklar("media_kisi", true)
 
     var db by mutableStateOf(Db()); private set
+    val playlist by derivedStateOf { daftarPlaylist(db) }
     var dimuat by mutableStateOf(false); private set
     var menyegarkan by mutableStateOf(false); private set
     var galatSinkron by mutableStateOf<String?>(null); private set
@@ -175,6 +186,14 @@ class MediaVm : ViewModel() {
         }
     }
 
+    /** Pesan dengan satu tombol lanjutan; tetap di layar lebih lama. */
+    private fun tawarkan(teks: String, tombol: String, saatKlik: () -> Unit) {
+        viewModelScope.launch {
+            pesan.currentSnackbarData?.dismiss()
+            if (pesan.showSnackbar(teks, tombol, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) saatKlik()
+        }
+    }
+
     private fun kunciDitolak(teks: String) {
         jendela = null
         viewModelScope.launch {
@@ -198,7 +217,10 @@ class MediaVm : ViewModel() {
      * Mengirim perubahan (bisa beberapa permintaan), lalu sinkron ulang: server sumber kebenaran.
      * [gagal] mengembalikan true bila kesalahannya sudah ditangani sendiri.
      */
-    private fun kirim(jalur: String, badan: List<JSONObject>, sukses: String, gagal: (Exception) -> Boolean = { false }, selesai: () -> Unit = {}) {
+    private fun kirim(
+        jalur: String, badan: List<JSONObject>, sukses: String, gagal: (Exception) -> Boolean = { false },
+        lanjutan: Pair<String, () -> Unit>? = null, selesai: () -> Unit = {},
+    ) {
         if (sibuk) return
         sibuk = true
         galat = null
@@ -212,7 +234,7 @@ class MediaVm : ViewModel() {
                 jendela = null
                 selesai()
                 sinkron()
-                tampilkan(sukses)
+                if (lanjutan == null) tampilkan(sukses) else tawarkan(sukses, lanjutan.first, lanjutan.second)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -253,6 +275,48 @@ class MediaVm : ViewModel() {
         "${ids.size} nama diganti", selesai = ::selesaiPilih,
     )
 
+    // ---- Playlist ----
+
+    /** Pratinjau dihitung server, jadi nama dan nomornya pasti sama dengan yang nanti disimpan. */
+    fun siapTambahPlaylist(ids: List<String>, seri: String) {
+        val baru = ids.filter { db.media[it]?.seri != seri }
+        val awal = Jendela.TambahPlaylist(baru, seri, ids.size - baru.size)
+        tugasHitung?.cancel()
+        buka(awal)
+        if (baru.isEmpty()) return
+        tugasHitung = viewModelScope.launch {
+            try {
+                val r = Reel.jaringan.worker("/v1/playlist", badan("action" to "add", "dry" to true, "series_id" to seri, "ids" to JSONArray(baru)))
+                val isi = r.getJSONArray("items")
+                val bentrok = r.getJSONArray("conflicts")
+                val hasil = PratinjauTambah(
+                    (0 until isi.length()).map { isi.getJSONObject(it) }.map { it.getString("id") to it.getString("name") },
+                    (0 until bentrok.length()).mapTo(HashSet()) { kunciNama(bentrok.getString(it)) },
+                )
+                if (jendela == awal) jendela = awal.copy(hasil = hasil)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!serverLama(e, SERVER_LAMA_PLAYLIST)) tangani(e)
+            }
+        }
+    }
+
+    fun tambahPlaylist(ids: List<String>, seri: String) = kirim(
+        "/v1/playlist", listOf(badan("action" to "add", "series_id" to seri, "ids" to JSONArray(ids))),
+        "${ids.size} media ditambahkan ke playlist", gagal = { serverLama(it, SERVER_LAMA_PLAYLIST) }, selesai = ::selesaiPilih,
+    )
+
+    fun keluarkanPlaylist(ids: List<String>) = kirim(
+        "/v1/playlist", perBagian(ids) { badan("action" to "remove", "ids" to it) }, "${ids.size} media dikeluarkan dari playlist",
+        gagal = { serverLama(it, SERVER_LAMA_PLAYLIST) },
+        lanjutan = "Ganti nama" to {
+            val ada = ids.filter { it in db.media }
+            if (ada.isNotEmpty()) buka(if (ada.size == 1) Jendela.NamaSatu(ada[0]) else Jendela.NamaBanyak(ada))
+        },
+        selesai = ::selesaiPilih,
+    )
+
     fun ubahLabel(ids: List<String>, ubah: Perubahan) {
         fun daftar(l: List<BarisLabel>) = JSONArray(l.map { badan("type" to it.jenis, "name" to it.nama) })
         val bagian = maxOf(ubah.tambah.size, ubah.buang.size).let { (it + MAKS_LABEL - 1) / MAKS_LABEL }
@@ -272,9 +336,9 @@ class MediaVm : ViewModel() {
 
     // ---- Kreator ----
 
-    private fun serverLama(e: Exception): Boolean {
+    private fun serverLama(e: Exception, teks: String = SERVER_LAMA): Boolean {
         if (e !is GalatServer || e.kode != 404 || e.data.optString("error") != "Alamat tidak ada") return false
-        if (jendela != null) galat = SERVER_LAMA else tampilkan(SERVER_LAMA)
+        if (jendela != null) galat = teks else tampilkan(teks)
         return true
     }
 
@@ -318,12 +382,12 @@ class MediaVm : ViewModel() {
     }
 
     fun gabung(id: Int, ke: Int) = kirim(
-        "/v1/creator", listOf(badan("action" to "merge", "id" to id, "into" to ke)), "Kreator digabung", gagal = ::serverLama,
+        "/v1/creator", listOf(badan("action" to "merge", "id" to id, "into" to ke)), "Kreator digabung", gagal = { serverLama(it) },
     ) { pilihKreator = emptySet() }
 
     fun hapusKreator(ids: List<Int>) = kirim(
         "/v1/creator", ids.chunked(MAKS_LABEL).map { badan("action" to "delete", "ids" to JSONArray(it)) },
-        if (ids.size == 1) "Kreator dihapus" else "${ids.size} kreator dihapus", gagal = ::serverLama,
+        if (ids.size == 1) "Kreator dihapus" else "${ids.size} kreator dihapus", gagal = { serverLama(it) },
     ) { pilihKreator = emptySet() }
 
     /** [jpeg] null = hapus foto. */

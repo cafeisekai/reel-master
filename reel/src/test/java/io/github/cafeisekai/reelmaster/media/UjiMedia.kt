@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -67,6 +68,9 @@ class UjiMedia : UjiLayar() {
     // Dibuat di thread uji: pustaka grafis Robolectric tidak bisa dimulai dari thread server.
     private lateinit var gambarContoh: List<ByteArray>
 
+    /** Isian playlist tiap media contoh; bawaannya tidak ada. */
+    private var seri = mapOf<Int, String>()
+
     private fun data(): String {
         val isi = mutableListOf<String>()
         isi += """{"t":"folder","id":"f1","parent_id":"","name":"Liburan"}"""
@@ -80,7 +84,7 @@ class UjiMedia : UjiLayar() {
             val video = n.endsWith("mp4")
             isi += """{"t":"media","id":"m$i","folder_id":"","name":"$n","kind":"${if (video) "video" else "image"}","dim":"${listOf("2D", "3D", "Real")[i % 3]}",
                 "item":"i","file":"m$i.${n.substringAfterLast('.')}","animated":${if (n.endsWith("gif")) 1 else 0},"width":1280,"height":720,
-                "duration_ms":${if (video) 65000 * (i + 1) else "null"},"size":${1_500_000 * (i + 1)},"created_at":${1_760_000_000 + i},"labels":[${label[i]}]}"""
+                "duration_ms":${if (video) 65000 * (i + 1) else "null"},"size":${1_500_000 * (i + 1)},"created_at":${1_760_000_000 + i},"labels":[${label[i]}]${seri[i] ?: ""}}"""
         }
         return """{"head":3,"base":"$alamat/ia","more":false,"next":{"rev":3,"id":"m:m5"},"items":[${isi.joinToString(",")}]}"""
     }
@@ -274,6 +278,91 @@ class UjiMedia : UjiLayar() {
         // Gagal: lembar tetap terbuka dengan alasannya.
         tungguTeks("Nama sudah digunakan: Seri.001.mp4")
         assertNotNull(vm.jendela)
+    }
+
+    /** m2 dan m5 (gambar) satu playlist. */
+    private fun pakaiPlaylist() {
+        seri = mapOf(2 to ""","series_id":"s1","part_no":1""", 5 to ""","series_id":"s1","part_no":2""")
+    }
+
+    @Test
+    fun ganti_nama_massal_menulis_hasil_tampilnya() {
+        muat()
+        layar.runOnUiThread { vm.buka(Jendela.NamaBanyak(listOf("m2", "m5"))) }
+        tungguTeks("Akan tampil sebagai album")
+        layar.runOnUiThread { vm.buka(Jendela.NamaBanyak(listOf("m2", "m4"))) } // GIF
+        tungguTeks("Akan tampil sebagai Daftar Putar")
+    }
+
+    @Test
+    fun tambah_ke_playlist_dengan_pratinjau_dan_bentrok() {
+        pakaiPlaylist()
+        var bentrok = """"Matahari terbenam.003.mp4""""
+        balasPost = { _, b ->
+            if (b.optBoolean("dry")) 200 to """{"dry":true,"items":[{"id":"m0","name":"Matahari terbenam.003.mp4","part_no":3}],"conflicts":[$bentrok]}"""
+            else 200 to """{"added":1}"""
+        }
+        muat()
+        ket("Playlist Matahari terbenam · part 1").assertExists()
+        jeda()
+        potret("media_playlist_kisi")
+        daftar()
+        layar.onNodeWithText("Playlist: Matahari terbenam · part 2", substring = true).assertExists()
+        jeda()
+        potret("media_playlist_daftar")
+        tahan("Contoh Klip 2.mp4")
+        ket("Playlist").performClick()
+        teks("Album · 2 media").assertExists()
+        potretSemua("media_playlist_pilih")
+        teks("Album · 2 media").performClick()
+        tungguTeks("1 nama sudah digunakan media lain")
+        teks("→ Matahari terbenam.003.mp4 (sudah dipakai)").assertExists()
+        teks("Akan tampil sebagai Daftar Putar").assertExists() // videonya mengubah album
+        potretSemua("media_playlist_bentrok")
+        layar.onNodeWithText("Tambahkan 1 media").assertIsNotEnabled()
+        bentrok = ""
+        layar.runOnUiThread { vm.siapTambahPlaylist(listOf("m0", "m2"), "s1") }
+        tungguTeks("1 media sudah ada di playlist ini, dilewati.")
+        tunggu { (vm.jendela as? Jendela.TambahPlaylist)?.hasil != null }
+        potretSemua("media_playlist_tambah")
+        teks("Tambahkan 1 media").performClick()
+        val b = kirimanKe("/v1/playlist").last()
+        assertEquals("add" to "s1", b.getString("action") to b.getString("series_id"))
+        assertEquals(listOf("m0"), b.getJSONArray("ids").teks())
+        assertEquals(false, b.has("dry"))
+        tungguTeks("1 media ditambahkan ke playlist")
+    }
+
+    @Test
+    fun keluarkan_dari_playlist_lalu_tawarkan_ganti_nama() {
+        pakaiPlaylist()
+        balasPost = { _, _ -> 200 to """{"removed":1}""" }
+        muat()
+        tahan("Taman kota.jpg")
+        teks("Contoh Klip 2.mp4").performClick()
+        ket("Playlist").performClick()
+        potretSemua("media_playlist_menu")
+        teks("Keluarkan dari playlist (1 media)").performClick()
+        teks("Keluarkan 1 media dari playlist?").assertExists()
+        potretSemua("media_playlist_keluar")
+        teks("Keluarkan").performClick()
+        val b = kirimanKe("/v1/playlist").single()
+        assertEquals("remove", b.getString("action"))
+        assertEquals(listOf("m5"), b.getJSONArray("ids").teks())
+        tungguTeks("1 media dikeluarkan dari playlist")
+        layar.mainClock.autoAdvance = false // kursor dialog nama tidak pernah diam di Robolectric
+        teks("Ganti nama").performClick()
+        layar.mainClock.advanceTimeBy(1_000)
+        assertEquals(Jendela.NamaSatu("m5"), vm.jendela)
+    }
+
+    @Test
+    fun playlist_di_server_lama_dijelaskan() {
+        pakaiPlaylist()
+        balasPost = { _, _ -> 404 to """{"error":"Alamat tidak ada"}""" }
+        muat()
+        layar.runOnUiThread { vm.siapTambahPlaylist(listOf("m0"), "s1") }
+        tungguTeks("Server perlu diperbarui supaya playlist bisa diubah.")
     }
 
     @Test

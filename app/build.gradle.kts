@@ -20,6 +20,8 @@ val bridgeSpaceCheck = providers.gradleProperty("karchiver.bridgeSpaceCheck")
 // Satu sumber versi: berkas `versi` di akar repo (x.y.z). Kode = utama*10000 + minor*100 + tambalan.
 val versiNama = rootProject.file("versi").readText().trim()
 val versiKode = versiNama.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
+// Pra-rilis: satu nomor di bawah versi stabilnya, supaya versi stabil nanti ditawarkan sebagai pembaruan.
+val praRilis = System.getenv("REEL_PRARILIS") == "1"
 // -Preel.abi=x86_64 mempercepat build emulator; bawaannya keduanya.
 val abiAktif = providers.gradleProperty("reel.abi").orNull?.split(",") ?: listOf("arm64-v8a", "x86_64")
 val generatedJniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
@@ -62,8 +64,8 @@ android {
         minSdk = 26
         // Tetap 36: mulai target 37 Android 17 memblokir loopback antaraplikasi (tab Termux).
         targetSdk = 36
-        versionCode = versiKode
-        versionName = versiNama
+        versionCode = if (praRilis) versiKode - 1 else versiKode
+        versionName = if (praRilis) "$versiNama-uji" else versiNama
         buildConfigField("boolean", "BRIDGE_SPACE_CHECK", bridgeSpaceCheck.get().toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

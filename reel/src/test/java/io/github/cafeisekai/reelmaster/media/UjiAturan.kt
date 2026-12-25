@@ -92,6 +92,38 @@ class UjiAturan {
     }
 
     @Test
+    fun katalog_versi_lama_diunduh_ulang_tanpa_hilang_dari_layar() {
+        val berkas = File(sementara.root, "k.json")
+        val db = Db(rev = 9, idAkhir = "m:a", media = mapOf("a" to Media("a", nama = "S.001.jpg", jenis = "image", seri = "s", part = 1)))
+        simpanDb(berkas, db)
+        assertEquals(db, muatDb(berkas))
+        berkas.writeText(JSONObject(berkas.readText()).apply { remove("versi") }.toString())
+        val lama = muatDb(berkas)
+        assertEquals(0L to "", lama.rev to lama.idAkhir)
+        assertEquals(db.media, lama.media)
+    }
+
+    @Test
+    fun playlist_judul_urutan_dan_album() {
+        fun m(id: String, nama: String, seri: String? = "s", part: Int? = 1, jenis: String = "image", bergerak: Boolean = false) =
+            Media(id, nama = nama, seri = seri, part = part, jenis = jenis, bergerak = bergerak)
+        fun db(vararg m: Media) = Db(media = m.associateBy { it.id })
+        val diam = db(m("a", "Senja.Part-10.jpg", part = 10), m("b", "Senja.Part-02.jpg", part = 2), m("c", "Lain.jpg", part = 1), m("d", "Bebas.001.jpg", null, null))
+        val p = daftarPlaylist(diam).values.single()
+        assertEquals("Senja" to listOf("c", "b", "a"), p.judul to p.media.map { it.id })
+        assertTrue(p.album)
+        assertEquals("Senja · part 2", teksPart(diam.media.getValue("b"), daftarPlaylist(diam)))
+        assertNull(teksPart(diam.media.getValue("d"), daftarPlaylist(diam)))
+        assertEquals("Kucing", daftarPlaylist(db(m("a", "Kucing.jpg"))).values.single().judul)
+        assertEquals("S.2", daftarPlaylist(db(m("a", "S.2.001.mp4"))).values.single().judul)
+        // GIF dan WebP bergerak bukan gambar diam; satu isi bukan album.
+        assertEquals("Akan tampil sebagai album", teksTampil(listOf(m("a", "a"), m("b", "b"))))
+        assertEquals("Akan tampil sebagai Daftar Putar", teksTampil(listOf(m("a", "a"), m("b", "b", bergerak = true))))
+        assertEquals("Akan tampil sebagai Daftar Putar", teksTampil(listOf(m("a", "a"), m("b", "b", jenis = "video"))))
+        assertEquals(false, tampilAlbum(listOf(m("a", "a"))))
+    }
+
+    @Test
     fun alamat_file_dan_pratinjau() {
         val db = Db(base = "https://x/d")
         val m = Media("a", nama = "n", item = "it em", file = "klip.v2.mp4")

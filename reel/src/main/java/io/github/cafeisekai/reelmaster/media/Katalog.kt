@@ -22,8 +22,13 @@ data class Media(
     val ukuran: Long = 0,
     val dibuat: Long = 0,
     val label: List<Int> = emptyList(),
+    val seri: String? = null,
+    val part: Int? = null,
 ) {
     val video get() = jenis == "video"
+    /** Gambar yang tidak bergerak; playlist yang semua isinya ini tampil sebagai album di ReelOFF. */
+    val gambarDiam get() = !video && !bergerak
+    val dalamPlaylist get() = seri != null && part != null
 }
 
 data class Folder(val id: String, val induk: String = "", val nama: String)
@@ -52,6 +57,7 @@ private fun bacaMedia(o: JSONObject) = Media(
     lebar = o.optInt("width"), tinggi = o.optInt("height"), durasiMs = o.optLong("duration_ms"), ukuran = o.optLong("size"),
     dibuat = o.optLong("created_at"),
     label = o.optJSONArray("labels")?.let { a -> (0 until a.length()).filter { !a.isNull(it) }.map { a.getInt(it) } }.orEmpty(),
+    seri = o.teks("series_id").ifEmpty { null }, part = if (o.isNull("part_no")) null else o.optInt("part_no"),
 )
 
 private fun bacaFolder(o: JSONObject) = Folder(o.getString("id"), o.teks("parent_id"), o.teks("name"))
@@ -107,13 +113,16 @@ suspend fun sinkronDb(db: Db, ambil: suspend (rev: Long, id: String) -> JSONObje
     }
 }
 
-fun Db.keJson(): JSONObject = JSONObject()
+/** Naikkan bila isian baru disimpan: daftar lama tetap tampil, tetapi diunduh ulang dari awal supaya lengkap. */
+private const val VERSI_SIMPANAN = 2
+
+fun Db.keJson(): JSONObject = JSONObject().put("versi", VERSI_SIMPANAN)
     .put("rev", rev).put("id", idAkhir).put("base", base)
     .put("media", JSONArray(media.values.map { m ->
         JSONObject().put("id", m.id).put("folder_id", m.folder).put("name", m.nama).put("kind", m.jenis).put("dim", m.dim)
             .put("item", m.item).put("file", m.file).put("animated", if (m.bergerak) 1 else 0).put("width", m.lebar)
             .put("height", m.tinggi).put("duration_ms", m.durasiMs).put("size", m.ukuran).put("created_at", m.dibuat)
-            .put("labels", JSONArray(m.label))
+            .put("labels", JSONArray(m.label)).put("series_id", m.seri).put("part_no", m.part)
     }))
     .put("folders", JSONArray(folder.values.map { JSONObject().put("id", it.id).put("parent_id", it.induk).put("name", it.nama) }))
     .put("labels", JSONArray(label.values.map { JSONObject().put("id", it.id).put("type", it.jenis).put("name", it.nama).put("avatar", it.avatar) }))
@@ -129,7 +138,9 @@ fun dbDariJson(o: JSONObject) = Db(
 
 /** Berkas rusak atau belum ada: mulai dari nol (diunduh ulang). */
 fun muatDb(berkas: File): Db = try {
-    if (berkas.exists()) dbDariJson(JSONObject(berkas.readText())) else Db()
+    if (berkas.exists()) JSONObject(berkas.readText()).let { o ->
+        dbDariJson(o).let { if (o.optInt("versi") < VERSI_SIMPANAN) it.copy(rev = 0, idAkhir = "") else it }
+    } else Db()
 } catch (_: Exception) {
     Db()
 }

@@ -8,6 +8,24 @@ Kesalahan Worker: `{"error":"..."}` + isian tambahan. Kesalahan VPS (FastAPI): `
 
 Alamat lama tidak berubah: `GET /v1/sync?rev=&id=`, `POST /v1/rename`, `/v1/label`, `/v1/move`, `/v1/folders`, `/v1/delete`, `/v1/avatar`, `GET /v1/avatar/:id/:hash`.
 
+### `POST /v1/media` (kunci VPS)
+Isian tiap media seperti sebelumnya, ditambah dua yang opsional:
+- `series_id` (teks `[A-Za-z0-9._-]{1,100}`) dan `part_no` (bilangan bulat mulai 1). Harus ada keduanya atau tidak sama sekali (`null` dianggap tidak ada); selain itu 400.
+- `part_no` unik dalam satu `series_id`: ganda dalam satu kiriman 400, sudah dipakai media lain 409 `{"error":"...","parts":[151]}`. Seluruh kiriman ditolak.
+- Media yang id-nya sudah tercatat dilewati tanpa diubah, jadi kiriman boleh diulang.
+
+### `POST /v1/playlist` (kunci Admin)
+| Permintaan | Balasan 200 |
+|---|---|
+| `{"action":"add","series_id":"...","ids":["m1"]}` (maks 1000) | `{"added":1,"series_id":"...","title":"Judul","items":[{"id":"m1","name":"Judul.004.jpg","part_no":4}]}` |
+| `{"action":"remove","ids":["m1"]}` (maks 1000) | `{"removed":1}`; media di luar playlist dibiarkan dan tidak dihitung |
+
+- `add`: media diurutkan menurut nama, nomor lanjut dari part terbesar + 1. Judul, gaya (`.Part-01` atau `.001`), dan lebar nomor dibaca dari nama yang paling banyak dipakai part-nya. Media lama di playlist tidak berubah. Media dari playlist lain dipindahkan.
+- `"dry":true` pada `add` hanya menghitung: balasannya `{"dry":true,"series_id","title","items","conflicts":["nama bentrok"]}`.
+- Nama bentrok 409 `{"error":"Nama sudah digunakan","conflicts":[...]}`; sudah ada di playlist itu 400 `{"already":["id"]}`; playlist tidak ada 404.
+- `remove` mengosongkan `series_id` dan `part_no`; nama dan part lain tidak berubah.
+- `rev` naik hanya untuk media yang berubah. Worker lama membalas 404 `Alamat tidak ada`.
+
 ### `POST /v1/creator` (baru)
 Hanya label `actor`; jenis lain 400, tidak ada 404. Tambahkan `"dry":true` untuk menghitung saja.
 
@@ -87,6 +105,11 @@ Batas: `crf` 20–50, `mbr` 1000–12000, `kecepatan` 6–12, `tinggi` 480/720/1
 - `GET /api/fonts` → `{"fonts":[{"nama":"Noto Sans","berkas":null}]}`; `berkas` terisi untuk unggahan pemakai
 - `POST /api/fonts?berkas=Nama.ttf` badan = isi berkas (`application/octet-stream`, `.ttf`/`.otf`, maks 20 MB) → daftar
 - `POST /api/fonts/hapus` `{"berkas"}` → daftar
+
+### Formulir job
+- `GET /api/jobs/{id}/form` memuat `"playlist":true` bila mesin mengenal isian playlist. Tidak ada = mesin lama; aplikasi mematikan sakelarnya.
+- `POST /api/jobs/{id}/form` menerima `"playlist":true|false` (opsional, tanpa isian = `false`). Berlaku bila `base` terisi dan file lebih dari satu.
+- `series_id` dibuat mesin sekali saat formulir disimpan dan ikut di isi formulir job, jadi kiriman per 150 dan percobaan ulang memakai ID yang sama. `part_no` = urutan file di pratinjau nama; file rusak yang dilewati meninggalkan nomor kosong.
 
 ### Terima file dari HP
 1. `POST /api/unggah` `{"berkas":[{"nama":"a.mp4","ukuran":70000000}]}` (1–500 berkas) →

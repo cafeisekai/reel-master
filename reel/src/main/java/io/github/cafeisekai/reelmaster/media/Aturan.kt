@@ -55,6 +55,40 @@ fun pratinjauNama(db: Db, ids: Collection<String>, judul: String, gaya: GayaNama
     }
 }
 
+// ---- Playlist ----
+
+private val NAMA_PART = Regex("^(.+)\\.(Part-)?\\d+(?:\\.[A-Za-z0-9]{1,5})?$", RegexOption.IGNORE_CASE)
+
+/** [media] urut nomor part. */
+data class Playlist(val id: String, val judul: String, val media: List<Media>) {
+    val album get() = tampilAlbum(media)
+}
+
+/** Aturan ReelOFF: lebih dari satu isi dan semuanya gambar diam. */
+fun tampilAlbum(media: Collection<Media>) = media.size > 1 && media.all { it.gambarDiam }
+
+fun teksTampil(media: Collection<Media>) = "Akan tampil sebagai " + if (tampilAlbum(media)) "album" else "Daftar Putar"
+
+/** Judul yang paling banyak dipakai part-nya, sama dengan server; tanpa pola nama, nama part pertama. */
+private fun judulPlaylist(media: List<Media>): String {
+    val kelompok = LinkedHashMap<String, Pair<String, Int>>()
+    for (m in media) NAMA_PART.find(m.nama)?.let {
+        val judul = it.groupValues[1]
+        kelompok.merge("${it.groupValues[2].isNotEmpty()}:${kunciNama(judul)}", judul to 1) { a, _ -> a.first to a.second + 1 }
+    }
+    return kelompok.values.maxByOrNull { it.second }?.first ?: media.first().nama.replace(EKSTENSI, "")
+}
+
+/** Semua playlist menurut id-nya. */
+fun daftarPlaylist(db: Db): Map<String, Playlist> =
+    db.media.values.filter { it.dalamPlaylist }.groupBy { it.seri!! }.mapValues { (id, isi) ->
+        val urut = isi.sortedBy { it.part }
+        Playlist(id, judulPlaylist(urut), urut)
+    }
+
+fun teksPart(m: Media, playlist: Map<String, Playlist>): String? =
+    if (m.dalamPlaylist) playlist[m.seri]?.let { "${it.judul} · part ${m.part}" } else null
+
 // ---- Label ----
 
 /** Urutan tampil. character = Pemeran, actor = Kreator. */

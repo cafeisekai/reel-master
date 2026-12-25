@@ -254,7 +254,11 @@ private fun SaringanAktif(vm: MediaVm) =
         }
     }
 
-private fun keteranganMedia(db: Db, m: Media, denganFolder: Boolean) = listOfNotNull(
+/** Baris pertama: playlist dan nomor part, bila ada. */
+private fun keteranganMedia(vm: MediaVm, m: Media, denganFolder: Boolean) =
+    listOfNotNull(teksPart(m, vm.playlist)?.let { "Playlist: $it" }, sifatMedia(vm.db, m, denganFolder)).joinToString("\n")
+
+private fun sifatMedia(db: Db, m: Media, denganFolder: Boolean) = listOfNotNull(
     m.dim,
     if (m.video && m.durasiMs > 0) teksDurasi(m.durasiMs) else null,
     if (m.ukuran > 0) teksUkuran(m.ukuran) else null,
@@ -317,6 +321,9 @@ private fun IsiDaftar(vm: MediaVm, isi: Isi, sela: PaddingValues) {
             items(isi.media, key = { "m:${it.id}" }) { m ->
                 Petak(m.nama, m.id in vm.pilih, if (memilih) m.id in vm.pilih else null, { ketuk(m) }, { vm.tekanPilih(m.id) }) {
                     GambarKecil(db.alamatKecil(m), if (m.video) R.drawable.lucide_film else R.drawable.lucide_image, Modifier.fillMaxSize())
+                    if (m.dalamPlaylist) vm.playlist[m.seri]?.let { p ->
+                        LencanaPart(ikonPlaylist(p.album), m.part!!, "Playlist ${teksPart(m, vm.playlist)}", Modifier.align(Alignment.TopStart))
+                    }
                     if (m.video) Lencana(if (m.durasiMs > 0) teksDurasi(m.durasiMs) else null, Modifier.align(Alignment.BottomEnd))
                 }
             }
@@ -339,7 +346,7 @@ private fun IsiDaftar(vm: MediaVm, isi: Isi, sela: PaddingValues) {
                 val dipilih = m.id in vm.pilih
                 BarisKartu(
                     m.nama, isi.folder.size + i, total, Modifier.semantics { selected = dipilih },
-                    keterangan = keteranganMedia(db, m, mencari),
+                    keterangan = keteranganMedia(vm, m, mencari),
                     depan = {
                         Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))) {
                             GambarKecil(db.alamatKecil(m), if (m.video) R.drawable.lucide_film else R.drawable.lucide_image, Modifier.fillMaxSize())
@@ -390,6 +397,17 @@ private fun Lencana(durasi: String?, modifier: Modifier) =
     ) {
         Ikon(R.drawable.lucide_play, "Video", Modifier.size(10.dp), Color.White)
         if (durasi != null) Text(durasi, Modifier.padding(start = 4.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+    }
+
+/** Nomor part di petak; judulnya sudah terbaca di nama dan dibacakan lewat [ket]. */
+@Composable
+private fun LencanaPart(ikon: Int, part: Int, ket: String, modifier: Modifier) =
+    Row(
+        modifier.padding(6.dp).background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ikon(ikon, ket, Modifier.size(12.dp), Color.White)
+        Text("$part", Modifier.padding(start = 4.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
     }
 
 @Composable

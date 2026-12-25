@@ -57,6 +57,9 @@ fun BilahAksi(vm: MediaVm, ids: List<String>, modifier: Modifier = Modifier, gel
                 vm.buka(if (ids.size == 1) Jendela.NamaSatu(ids[0]) else Jendela.NamaBanyak(ids))
             }
             TombolIkon(R.drawable.lucide_tag, "Atur label") { vm.buka(Jendela.LabelMedia(ids)) }
+            TombolIkon(R.drawable.lucide_list_plus, "Playlist") {
+                vm.buka(if (ids.any { vm.db.media[it]?.dalamPlaylist == true }) Jendela.MenuPlaylist(ids) else Jendela.PilihPlaylist(ids))
+            }
             TombolIkon(R.drawable.lucide_folder_input, "Pindahkan") { vm.buka(Jendela.Pindah(ids)) }
             TombolIkon(R.drawable.lucide_link, "Salin link") { salinLink(k, vm, ids) }
             TombolIkon(R.drawable.lucide_share_2, "Bagikan") { bagikanLink(k, vm, ids) }

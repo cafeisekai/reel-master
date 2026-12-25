@@ -70,6 +70,14 @@ fun JendelaMedia(vm: MediaVm) {
         }
         is Jendela.NamaBanyak -> LembarNama(vm, j.ids)
         is Jendela.LabelMedia -> LembarLabel(vm, j.ids)
+        is Jendela.MenuPlaylist -> LembarMenuPlaylist(vm, j.ids)
+        is Jendela.PilihPlaylist -> LembarPilihPlaylist(vm, j.ids)
+        is Jendela.TambahPlaylist -> LembarTambahPlaylist(vm, j)
+        is Jendela.KeluarPlaylist -> DialogYakin(
+            "Keluarkan ${j.ids.size} media dari playlist?",
+            "Namanya tidak berubah dan medianya tetap ada. Nomor part lain tidak diubah." + akhiran(),
+            "Keluarkan", sibuk = vm.sibuk, saatTutup = vm::tutup,
+        ) { vm.keluarkanPlaylist(j.ids) }
         is Jendela.Pindah -> LembarTujuan(vm, "Pindahkan ${j.ids.size} media ke", null) { vm.pindah(j.ids, it) }
         is Jendela.Hapus -> DialogYakin(
             "Hapus ${j.ids.size} media?",
@@ -192,23 +200,101 @@ private fun LembarNama(vm: MediaVm, ids: List<String>) = Lembar("Ganti nama ${id
     Column(Modifier.padding(horizontal = 20.dp)) {
         OutlinedTextField(judul, { judul = it }, Modifier.fillMaxWidth(), label = { Text("Judul playlist") }, singleLine = true)
         Pilihan(GayaNama.entries.map { it to "Judul${it.contoh}" }, { it == gaya }) { gaya = it }
+        KetTampil(remember(vm.db, ids) { ids.mapNotNull { vm.db.media[it] } })
     }
     LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
         itemsIndexed(baris, key = { _, b -> b.id }) { _, b ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text(
-                    b.dari, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (!isi) "→ …" else "→ ${b.ke}" + if (b.terpakai) " (sudah dipakai)" else "",
-                    color = if (b.terpakai) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            BarisNamaBaru(b.dari, if (isi) b.ke else null, isi && b.terpakai)
         }
     }
     KakiLembar(vm, "Ganti nama", isi && salah == null, salah) { vm.gantiNamaBanyak(ids, judul, gaya) }
+}
+
+/** Hasil akhirnya di ReelOFF: album atau Daftar Putar. */
+@Composable
+private fun KetTampil(media: List<Media>, modifier: Modifier = Modifier) = Row(modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Ikon(ikonPlaylist(tampilAlbum(media)), null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(teksTampil(media), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+fun ikonPlaylist(album: Boolean) = if (album) R.drawable.lucide_images else R.drawable.lucide_list
+
+@Composable
+private fun LembarMenuPlaylist(vm: MediaVm, ids: List<String>) = Lembar("Playlist", vm::tutup) {
+    val anggota = ids.filter { vm.db.media[it]?.dalamPlaylist == true }
+    Menu(
+        listOf(
+            Triple(R.drawable.lucide_list_plus, "Tambahkan ke playlist") { vm.buka(Jendela.PilihPlaylist(ids)) },
+            Triple(R.drawable.lucide_circle_minus, "Keluarkan dari playlist (${anggota.size} media)") { vm.buka(Jendela.KeluarPlaylist(anggota)) },
+        )
+    )
+}
+
+@Composable
+private fun LembarPilihPlaylist(vm: MediaVm, ids: List<String>) = Lembar("Tambahkan ${ids.size} media ke", vm::tutup) {
+    var cari by rememberSaveable { mutableStateOf("") }
+    val semua = vm.playlist
+    if (semua.isEmpty()) {
+        Text(
+            "Belum ada playlist. Untuk membuatnya, pilih beberapa media lalu tekan Ganti nama.",
+            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        )
+        return@Lembar
+    }
+    val tampil = remember(semua, cari) {
+        val dicari = kunciNama(cari)
+        semua.values.filter { dicari in kunciNama(it.judul) }.sortedWith { a, b -> bandingAlami(a.judul, b.judul) }
+    }
+    if (ids.size > MAKS_ID) Text("Sekali tambah paling banyak 1.000 media. Kurangi pilihan.", Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
+    KotakCari(cari, "Cari playlist", Modifier.padding(horizontal = 20.dp)) { cari = it }
+    LazyColumn(
+        Modifier.weight(1f, fill = false), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    ) {
+        itemsIndexed(tampil, key = { _, p -> p.id }) { i, p ->
+            BarisKartu(
+                p.judul, i, tampil.size, keterangan = "${if (p.album) "Album" else "Daftar Putar"} · ${p.media.size} media",
+                ikon = ikonPlaylist(p.album), aktif = ids.size <= MAKS_ID,
+            ) { vm.siapTambahPlaylist(ids, p.id) }
+        }
+    }
+}
+
+@Composable
+private fun LembarTambahPlaylist(vm: MediaVm, j: Jendela.TambahPlaylist) {
+    val tujuan = vm.playlist[j.seri]
+    Lembar("Tambahkan ke ${tujuan?.judul.orEmpty()}", vm::tutup) {
+        val baru = j.ids.mapNotNull { vm.db.media[it] }
+        val pindahan = baru.count { it.dalamPlaylist }
+        val hasil = j.hasil
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            if (j.dilewati > 0) Text("${j.dilewati} media sudah ada di playlist ini, dilewati.", Modifier.padding(bottom = 4.dp))
+            if (pindahan > 0) Text("$pindahan media dipindahkan dari playlist lain.", Modifier.padding(bottom = 4.dp))
+            if (baru.isNotEmpty()) KetTampil(tujuan?.media.orEmpty() + baru)
+        }
+        LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
+            if (hasil == null && vm.galat == null && baru.isNotEmpty()) item { Text("Menyiapkan pratinjau nama…", Modifier.padding(vertical = 6.dp)) }
+            itemsIndexed(hasil?.baris.orEmpty(), key = { _, b -> b.first }) { _, (id, nama) -> BarisNamaBaru(vm.db.media[id]?.nama.orEmpty(), nama, kunciNama(nama) in hasil!!.bentrok) }
+        }
+        val bentrok = hasil?.baris.orEmpty().count { kunciNama(it.second) in hasil!!.bentrok }
+        KakiLembar(
+            vm, "Tambahkan ${j.ids.size} media", hasil != null && bentrok == 0,
+            if (bentrok > 0) "$bentrok nama sudah digunakan media lain. Ganti nama media itu dulu." else null,
+        ) { vm.tambahPlaylist(j.ids, j.seri) }
+    }
+}
+
+@Composable
+private fun BarisNamaBaru(dari: String, ke: String?, terpakai: Boolean) = Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    Text(
+        dari, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+        if (ke == null) "→ …" else "→ $ke" + if (terpakai) " (sudah dipakai)" else "",
+        color = if (terpakai) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -330,6 +416,7 @@ private fun LembarInfo(vm: MediaVm, m: Media) = Lembar(m.nama, vm::tutup) {
         if (m.video && m.durasiMs > 0) add("Durasi" to teksDurasi(m.durasiMs))
         if (m.ukuran > 0) add("Ukuran" to teksUkuran(m.ukuran))
         if (m.dibuat > 0) add("Ditambahkan" to teksTanggal(m.dibuat))
+        teksPart(m, vm.playlist)?.let { add("Playlist" to it) }
         add("Folder" to (db.folder[m.folder]?.nama ?: "Media ReelOFF"))
         for ((jenis, judul) in JENIS_LABEL) {
             val nama = db.labelDari(m).filter { it.jenis == jenis }.joinToString { it.nama }

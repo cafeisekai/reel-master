@@ -42,6 +42,7 @@ import io.github.cafeisekai.reelmaster.jaringan.GalatServer
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import io.github.cafeisekai.reelmaster.pengaturan.Halaman
 import io.github.cafeisekai.reelmaster.ui.BarisKartu
+import io.github.cafeisekai.reelmaster.ui.BarisSaklar
 import io.github.cafeisekai.reelmaster.ui.JudulBagian
 import io.github.cafeisekai.reelmaster.ui.Kartu
 import io.github.cafeisekai.reelmaster.ui.Kosong
@@ -145,6 +146,11 @@ internal class KeadaanFormulir(val id: Int) {
     var dasar by mutableStateOf("")
     var label by mutableStateOf(emptyMap<String, String>())
     var subs by mutableStateOf(emptyMap<String, Int>())
+    /** Sakelar "Jadikan satu playlist"; hanya berlaku bila [bisaPlaylist]. */
+    var playlist by mutableStateOf(true)
+    /** Mesin VPS lama belum mengenal isian ini. */
+    var mesinPlaylist by mutableStateOf(false)
+    val bisaPlaylist get() = (berkas?.size ?: 0) > 1 && dasar.isNotBlank()
 
     var pratinjau by mutableStateOf<Pratinjau?>(null)
     var galatNama by mutableStateOf<String?>(null)
@@ -170,8 +176,10 @@ internal class KeadaanFormulir(val id: Int) {
                 dim = simpan.optString("dim")
                 dasar = simpan.optString("base")
                 label = simpan.optJSONObject("labels")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty()
+                playlist = simpan.optBoolean("playlist", true)
                 subs = simpan.optJSONObject("subs")?.let { o -> o.keys().asSequence().associateWith { o.getInt(it) } }.orEmpty()
             }
+            mesinPlaylist = r.optBoolean("playlist")
             berkas = r.optJSONArray("files").objek().map {
                 BerkasForm(it.getString("path"), it.optString("kind") == "video", it.optJSONArray("subs").teks())
             }
@@ -211,7 +219,7 @@ internal class KeadaanFormulir(val id: Int) {
         SimpananIsian.simpan(
             id,
             JSONObject().put("batch", batch).put("folder_id", folder).put("dim", dim).put("base", dasar)
-                .put("labels", JSONObject(label)).put("subs", JSONObject(subs)),
+                .put("labels", JSONObject(label)).put("subs", JSONObject(subs)).put("playlist", playlist),
         )
     }
 
@@ -257,6 +265,7 @@ internal class KeadaanFormulir(val id: Int) {
         .put("batch", batch.trim()).put("folder_id", folder).put("dim", dim).put("base", dasar)
         .put("labels", JSONArray(labelDari(label).map { JSONObject().put("type", it.first).put("name", it.second) }))
         .put("subs", JSONObject(subs))
+        .apply { if (mesinPlaylist && bisaPlaylist) put("playlist", playlist) }
 
     fun kirim() {
         if (sibuk || kurang() != null) return
@@ -348,6 +357,16 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
                 }
                 if (f.galatNama == null && p?.dasar != f.dasar) Keterangan("Menyiapkan pratinjau nama…")
                 if (p != null && p.bentrok.isNotEmpty()) Keterangan("Ada nama yang sudah digunakan.", salah = true)
+            }
+            if (f.bisaPlaylist) item("playlist") {
+                BarisSaklar(
+                    "Jadikan satu playlist", f.playlist && f.mesinPlaylist, 0, 1, aktif = f.mesinPlaylist,
+                    keterangan = when {
+                        !f.mesinPlaylist -> "Mesin VPS perlu diperbarui dulu. Tanpa itu, file tampil sendiri-sendiri di ReelOFF."
+                        f.playlist -> "Nomor part mengikuti urutan nama di bawah"
+                        else -> "File tampil sendiri-sendiri di ReelOFF"
+                    },
+                ) { nyala -> f.ubah { f.playlist = nyala } }
             }
             val p = f.pratinjau
             if (p != null) items(p.berkas, key = { "nama-${it.first}" }) { (path, nama) ->
