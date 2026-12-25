@@ -177,7 +177,7 @@ class UjiPotret : ServerUji() {
         val daftar = { layar.onAllNodes(hasScrollToNodeAction()).onFirst() }
         layar.onNodeWithText("2D").performClick()
         ada("Perkiraan encode 4 jam 5 menit.")
-        ada("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, hasilnya nyaris sama.")
+        ada("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, mutunya nyaris sama tetapi filenya bisa lebih besar.")
         potret("remoter-formulir-kecepatan")
         daftar().performScrollToNode(hasText("Lihat contoh frame"))
         layar.onNodeWithText("Lihat contoh frame").performClick()

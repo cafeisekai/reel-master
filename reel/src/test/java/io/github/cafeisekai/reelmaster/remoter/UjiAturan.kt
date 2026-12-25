@@ -90,7 +90,7 @@ class UjiAturan {
     @Test
     fun saran_kecepatan_hanya_bila_lama() {
         val info = Kecepatan.baca(JSONObject("""{"pilihan":[8,10],"preset":{"2D":8,"Real":10},"detik":{"2D":{"8":14700,"10":10890},"Real":{"8":100,"10":74}},"terukur":{"2D":true,"Real":false},"saran_di_atas":10800}"""))!!
-        assertEquals("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, hasilnya nyaris sama.", info.saran("2D", null))
+        assertEquals("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, mutunya nyaris sama tetapi filenya bisa lebih besar.", info.saran("2D", null))
         assertNull(info.saran("2D", 10))
         assertNull(info.saran("Real", 8))
         assertNull(info.saran("", null))

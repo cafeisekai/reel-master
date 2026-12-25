@@ -156,7 +156,7 @@ data class Kecepatan(
         val cepat = pilihan.max()
         val a = lama[kini] ?: return null
         val b = lama[cepat] ?: return null
-        return if (kini < cepat && a > batas) "Lebih dari ${teksLama(batas)}. Kecepatan $cepat memangkasnya jadi sekitar ${teksLama(b)}, hasilnya nyaris sama." else null
+        return if (kini < cepat && a > batas) "Lebih dari ${teksLama(batas)}. Kecepatan $cepat memangkasnya jadi sekitar ${teksLama(b)}, mutunya nyaris sama tetapi filenya bisa lebih besar." else null
     }
 }
 
