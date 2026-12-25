@@ -1,6 +1,6 @@
 """Worker dan mesin VPS tiruan untuk tangkapan layar di emulator (docs/kontrak-api.md). Semua datanya karangan.
 Pakai: python3 alat/server_tiruan.py [port]"""
-import base64, hashlib, json, re, struct, sys, time, zlib
+import base64, hashlib, json, pathlib, re, struct, sys, time, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -98,6 +98,8 @@ class Tangani(BaseHTTPRequestHandler):
         j = urlsplit(self.path).path
         if j == "/v1/sync":
             return self.kirim(200, sinkron("http://" + self.headers["Host"]))
+        if j.endswith(".mp4"):
+            return self.video()
         if j.startswith(("/ia/", "/v1/avatar/")):
             return self.kirim(200, png(re.sub(r"_[tp]\.webp$|\.\w+$", "", j)), "image/png")
         if j == "/api/ws":
@@ -119,6 +121,20 @@ class Tangani(BaseHTTPRequestHandler):
             b = badan.get("base") or ""
             return self.kirim(200, {"files": [{"path": "video/01.mkv", "name": f"{b}.001.mp4" if b else "01.mp4"}, {"path": "sampul.jpg", "name": f"{b}.002.jpg" if b else "sampul.jpg"}], "clash": []})
         return self.kirim(200, VPS[j]() if j in VPS else {})
+
+    def video(self):
+        isi = (pathlib.Path(__file__).parent / "contoh/uji.mp4").read_bytes()
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
+        a = int(m[1]) if m else 0
+        b = min(int(m[2]) if m and m[2] else len(isi) - 1, len(isi) - 1)
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{len(isi)}")
+        self.send_header("Content-Length", str(b - a + 1))
+        self.end_headers()
+        self.wfile.write(isi[a:b + 1])
 
     def ws(self):
         k = base64.b64encode(hashlib.sha1((self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()

@@ -42,7 +42,9 @@ ketuk "Bersihkan ruang"; potret 06-ruang; adb shell input keyevent BACK; sleep 2
 ketuk "Pengaturan"; potret 07-pengaturan
 ketuk "Preset FFmpeg"; potret 08-preset 4; adb shell input keyevent BACK; sleep 2
 ketuk "Konfigurasi Remoter"; potret 09-konfigurasi 4; adb shell input keyevent BACK; sleep 2
-ketuk "File"; sleep 2; ketuk "Menu"; sleep 2; ketuk "Kreator"; potret 10-kreator 4; adb shell input keyevent BACK; sleep 2
+ketuk "File"; sleep 2; ketuk "Hutan Lumut.Part-01.jpg"; potret 10a-gambar 4; adb shell input keyevent BACK; sleep 2
+ketuk "Perjalanan Senja.Part-01.mp4"; potret 10b-video 6; adb shell input keyevent BACK; sleep 2
+ketuk "Menu"; sleep 2; ketuk "Kreator Manager"; potret 10-kreator 4; adb shell input keyevent BACK; sleep 2
 ketuk "Media ReelOFF"; potret 11-lokasi
 ketuk "Penyimpanan HP"; potret 12-penyimpanan 5
 adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'lihat https://contoh.com/video'" -n $UTAMA
