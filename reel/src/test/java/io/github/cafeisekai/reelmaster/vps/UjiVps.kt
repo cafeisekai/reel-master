@@ -34,7 +34,7 @@ private fun pantauan(mesin: String = "active", rata: Double = 78.4, sisa: Long =
     "ram":{"pakai":7500000000,"total":8000000000,"swap_pakai":100000000,"swap_total":2000000000},
     "disk":{"pakai":50000000000,"total":80000000000,"sisa":$sisa,"kerja":9000000000,"jatah":25000000000},
     "jaringan":{"unduh":2500000,"unggah":120000},
-    "layanan":{"mesin":"$mesin","commit":"abc1234","menyala":186400,"job":[{"id":4,"stage":"olah","note":"rahasia 10.1.2.3","batch":"contoh-batch"}]}}"""
+    "layanan":{"mesin":"$mesin","commit":"abc1234","menyala":186400,"job":[{"id":4,"stage":"olah","note":"rahasia 203.0.113.7","batch":"contoh-batch"}]}}"""
 }
 
 private const val RUANG = """{"jatah":25000000000,"terpakai":9000000000,"sisa_disk":30000000000,"folder":[
@@ -110,7 +110,7 @@ class UjiVps : UjiLayar() {
         assertTrue(ada("Tinggi"))
         assertTrue(ada("Hampir penuh"))
         assertTrue(ada("Antrean hidup"))
-        assertFalse("catatan job (bisa memuat alamat) tidak ditampilkan", ada("10.1.2.3", sebagian = true))
+        assertFalse("catatan job (bisa memuat alamat) tidak ditampilkan", ada("203.0.113.7", sebagian = true))
         layar.onNodeWithText("Terminal VPS").performClick()
         layar.mainClock.advanceTimeBy(100)
         val t = Reel.kemudi.mintaTerminal!!

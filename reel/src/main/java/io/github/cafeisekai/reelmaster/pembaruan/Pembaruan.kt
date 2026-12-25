@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
+import io.github.cafeisekai.reelmaster.BuildConfig
 import io.github.cafeisekai.reelmaster.R
 import io.github.cafeisekai.reelmaster.Reel
 import java.io.File
@@ -40,7 +41,7 @@ object Pembaruan {
                 get() = sp.getString("isi", null)
                 set(v) = sp.edit { putString("isi", v) }
         }
-        return AlurPembaruan(Reel.jaringan.klien, MANIFES, File(k.filesDir, "pembaruan"), PemasangAndroid(k), simpanan)
+        return AlurPembaruan(Reel.jaringan.klien, Reel.setelan.alamatRilis.nilai.takeIf { BuildConfig.DEBUG && it.isNotEmpty() } ?: MANIFES, File(k.filesDir, "pembaruan"), PemasangAndroid(k), simpanan)
     }
 
     val tampilan: StateFlow<Tampilan> get() = alur.tampilan
@@ -102,7 +103,7 @@ object Pembaruan {
         runCatching { nm.notify(ID_NOTIFIKASI, n.build()) }
     }
 
-    private const val ID_NOTIFIKASI = 7301
+    private const val ID_NOTIFIKASI = 7302 // 7301 dipakai kiriman file
 }
 
 /** Menerima MY_PACKAGE_REPLACED setelah pembaruan terpasang. */

@@ -34,6 +34,9 @@ class Setelan(konteks: Context) {
     /** Alamat Worker hanya bisa diganti di APK debug (untuk uji dengan server tiruan). */
     val alamatWorker = teks("alamat_worker", "")
 
+    /** latest.json pengganti, juga hanya berlaku di APK debug. */
+    val alamatRilis = teks("alamat_rilis", "")
+
     fun saklar(kunci: String, bawaan: Boolean) =
         Pilihan({ sp.getBoolean(kunci, bawaan) }, { sp.edit { putBoolean(kunci, it) } })
 

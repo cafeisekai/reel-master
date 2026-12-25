@@ -44,6 +44,8 @@ import io.github.cafeisekai.reelmaster.R
 import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.Tab
 import io.github.cafeisekai.reelmaster.media.LayarMedia
+import io.github.cafeisekai.reelmaster.pembaruan.Pembaruan
+import io.github.cafeisekai.reelmaster.pembaruan.PembaruanHost
 import io.github.cafeisekai.reelmaster.pengaturan.HalamanKArchiver
 import io.github.cafeisekai.reelmaster.pengaturan.LayarPengaturan
 import io.github.cafeisekai.reelmaster.remoter.LayarRemoter
@@ -87,6 +89,10 @@ fun Kerangka(fileMasuk: File?, saatFileMasuk: () -> Unit) {
         }
     }
 
+    // Permintaan halaman Pengaturan harus menang atas halaman KArchiver yang masih terbuka.
+    LaunchedEffect(kemudi.mintaPengaturan) { if (kemudi.mintaPengaturan != null) kArchiver = null }
+    LaunchedEffect(Unit) { Pembaruan.cekOtomatis() }
+
     BackHandler(enabled = kemudi.tab != Tab.FILE || lokasi != Lokasi.MEDIA) {
         if (kemudi.tab != Tab.FILE) kemudi.ke(Tab.FILE) else lokasi = Lokasi.MEDIA
     }
@@ -129,6 +135,8 @@ fun Kerangka(fileMasuk: File?, saatFileMasuk: () -> Unit) {
         }
         AnimatedVisibility(bilah) { BilahBawah() }
     }
+
+    PembaruanHost()
 
     if (pilihLokasi) LembarLokasi(
         lokasi, saatTutup = { pilihLokasi = false },

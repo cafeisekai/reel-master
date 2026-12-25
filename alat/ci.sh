@@ -58,7 +58,14 @@ periksa() { # tanda tangan, paket, versi, ABI
   if [ -n "$SERTIFIKAT" ]; then grep -qi "$SERTIFIKAT" catatan/sertifikat.txt || { echo 'Tanda tangan berbeda dari ReelOFF'; exit 1; }; fi
 }
 
-bangun_debug() { catat debug "${G[@]}" :app:assembleDebug :app:assembleDebugAndroidTest -Preel.abi=x86_64; }
+bangun_debug() { # APK uji, lalu APK yang sama dengan versi lebih baru untuk menguji pembaruan
+  catat debug "${G[@]}" :app:assembleDebug :app:assembleDebugAndroidTest -Preel.abi=x86_64
+  mkdir -p keluaran/uji; cp app/build/outputs/apk/debug/app-debug.apk keluaran/uji/lama.apk
+  echo 99.0.0 > versi
+  catat debug2 "${G[@]}" :app:assembleDebug -Preel.abi=x86_64
+  cp app/build/outputs/apk/debug/app-debug.apk keluaran/uji/baru.apk
+  echo "$VERSI" > versi
+}
 
 layar() { catat layar bash alat/layar.sh; }
 

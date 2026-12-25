@@ -99,7 +99,14 @@ class Tangani(BaseHTTPRequestHandler):
         if j == "/v1/sync":
             return self.kirim(200, sinkron("http://" + self.headers["Host"]))
         if j.endswith(".mp4"):
-            return self.video()
+            return self.berkas(pathlib.Path(__file__).parent / "contoh/uji.mp4", "video/mp4")
+        apk = pathlib.Path(__file__).parent.parent / "keluaran/uji/baru.apk"
+        if j == "/latest.json":
+            isi = apk.read_bytes()
+            return self.kirim(200, {"version": "99.0.0", "versionCode": 990000, "package": "io.github.cafeisekai.reelmaster", "apk": f"http://{self.headers['Host']}/baru.apk",
+                                    "size": len(isi), "sha256": hashlib.sha256(isi).hexdigest(), "notes": ["Versi uji pembaruan"]})
+        if j == "/baru.apk":
+            return self.berkas(apk, "application/vnd.android.package-archive")
         if j.startswith(("/ia/", "/v1/avatar/")):
             return self.kirim(200, png(re.sub(r"_[tp]\.webp$|\.\w+$", "", j)), "image/png")
         if j == "/api/ws":
@@ -122,13 +129,13 @@ class Tangani(BaseHTTPRequestHandler):
             return self.kirim(200, {"files": [{"path": "video/01.mkv", "name": f"{b}.001.mp4" if b else "01.mp4"}, {"path": "sampul.jpg", "name": f"{b}.002.jpg" if b else "sampul.jpg"}], "clash": []})
         return self.kirim(200, VPS[j]() if j in VPS else {})
 
-    def video(self):
-        isi = (pathlib.Path(__file__).parent / "contoh/uji.mp4").read_bytes()
+    def berkas(self, jalur, jenis):
+        isi = jalur.read_bytes()
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
         a = int(m[1]) if m else 0
         b = min(int(m[2]) if m and m[2] else len(isi) - 1, len(isi) - 1)
         self.send_response(206 if m else 200)
-        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Type", jenis)
         self.send_header("Accept-Ranges", "bytes")
         if m:
             self.send_header("Content-Range", f"bytes {a}-{b}/{len(isi)}")

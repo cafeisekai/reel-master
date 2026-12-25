@@ -12,6 +12,7 @@ class SetelUji : BroadcastReceiver() {
             Reel.setelan.alamatWorker.atur(it)
             Reel.setelan.alamatVps.atur(it)
         }
+        intent.getStringExtra("rilis")?.let(Reel.setelan.alamatRilis::atur)
         intent.getStringExtra("kunci")?.let { Reel.brankas.simpan(Jaringan.KUNCI_ADMIN, it) }
     }
 }

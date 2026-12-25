@@ -22,6 +22,9 @@
             android:name=".kunci.LayarSandi"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver android:name=".pembaruan.SudahDiperbarui" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <!-- Kiriman file dari HP berjalan sebagai layanan depan lewat WorkManager. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
