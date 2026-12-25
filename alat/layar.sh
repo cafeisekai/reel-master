@@ -3,6 +3,7 @@
 set -euo pipefail
 P=io.github.cafeisekai.reelmaster
 O=keluaran/layar
+sleep 45 # emulator baru menyala: biarkan launcher selesai
 adb install -r -g keluaran/uji/rilisuji.apk # dipadatkan R8 seperti rilis
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell cmd uimode night yes
@@ -25,12 +26,15 @@ print(*r)" "$1"
 # Ketuk elemen; gulir ke bawah bila belum tampak.
 ketuk() {
   local b
-  for _ in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5 6 7; do
     b=$(letak "$1")
     if [ -n "$b" ]; then
       # shellcheck disable=SC2086
       adb shell input tap $b; return 0
     fi
+    b=$(letak "Close app") # dialog macet milik launcher emulator; aplikasi sendiri diperiksa lewat logcat
+    # shellcheck disable=SC2086
+    if [ -n "$b" ]; then adb shell input tap $b; sleep 2; continue; fi
     adb shell input swipe 540 1500 540 900 300; sleep 1
   done
   echo "TIDAK KETEMU: $1"; adb exec-out screencap -p > "$O/hilang.png"; exit 1

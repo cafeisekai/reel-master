@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kerneldroid.karchiver.presentation.KArchiverRoot
@@ -180,7 +181,7 @@ private fun BilahBawah() {
                         if (titik) Titik(Modifier.align(Alignment.TopEnd).padding(start = 2.dp), MaterialTheme.colorScheme.error)
                     }
                 },
-                label = { Text(t.nama, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) },
+                label = { Text(t.nama, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, letterSpacing = 0.sp) },
             )
         }
     }
