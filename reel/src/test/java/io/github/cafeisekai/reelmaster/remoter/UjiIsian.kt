@@ -1,0 +1,171 @@
+package io.github.cafeisekai.reelmaster.remoter
+
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private fun sama(harap: String, asli: String) = assertEquals(JSONObject(harap).toString().let { urut(JSONObject(it)) }, urut(JSONObject(asli)))
+private fun urut(o: JSONObject): String = o.keys().asSequence().sorted().joinToString(",", "{", "}") { k ->
+    val v = o.get(k)
+    "$k:" + if (v is JSONObject) urut(v) else v.toString()
+}
+
+class UjiTambah : ServerUji() {
+    private fun pos() = masuk.filter { it.metode == "POST" && it.jalur == "/api/jobs" }
+
+    @Test
+    fun badan_satu_job_bersama() {
+        pakaiKunci()
+        jawab = { balas("""{"id":12}""") }
+        val k = KeadaanTambah()
+        k.teks = " https://a.test/1 \n\nhttps://a.test/1\nyt:https://b.test/2"
+        k.batch = " set-satu "
+        k.alat = "yt-dlp"
+        k.opsi.preset = "p1"
+        k.opsi.hardsub = false
+        k.kirim()
+        tunggu { !k.sibuk }
+        sama("""{"links":["https://a.test/1","yt:https://b.test/2"],"batch":"set-satu","alat":"yt-dlp","preset":"p1","hardsub":false}""", pos().single().badan)
+        assertEquals("", k.teks)
+    }
+
+    @Test
+    fun satu_job_per_link_dan_yang_gagal_tetap_di_isian() {
+        pakaiKunci()
+        jawab = { if (it.badan.contains("/2")) balas("""{"detail":"Link tidak dikenali: x"}""", 400) else balas("""{"id":1}""") }
+        val k = KeadaanTambah()
+        k.teks = "https://a.test/1\nhttps://a.test/2\nhttps://a.test/3"
+        k.perLink = true
+        k.batch = "diabaikan"
+        k.kirim()
+        tunggu { !k.sibuk }
+        sama("""{"links":["https://a.test/1"],"batch":null,"alat":"otomatis","preset":null,"hardsub":null}""", pos()[0].badan)
+        assertEquals("https://a.test/2\nhttps://a.test/3", k.teks)
+        assertEquals("1 job sudah dibuat, 2 link belum: Link tidak dikenali: x", k.galat)
+    }
+
+    @Test
+    fun mesin_lama_tetap_bisa_tambah_job() = runBlocking {
+        pakaiKunci()
+        jawab = { if (it.jalur == "/api/jobs") balas("""{"id":3}""") else null }
+        val k = KeadaanTambah()
+        k.opsi.muat()
+        assertTrue(k.opsi.mesinLama)
+        k.teks = "https://a.test/1"
+        k.kirim()
+        tunggu { !k.sibuk }
+        sama("""{"links":["https://a.test/1"],"batch":null}""", pos().single().badan)
+    }
+
+    @Test
+    fun penelusur_rclone_membuat_link() = runBlocking {
+        pakaiKunci()
+        jawab = { balas("""{"isi":[{"nama":"Musim 1","folder":true,"ukuran":0}]}""") }
+        val k = KeadaanTambah()
+        k.remote = "gdrive"
+        assertEquals("gdrive:", k.linkRclone(null))
+        k.jalur = "koleksi/a b"
+        k.telusuri()
+        sama("""{"nama":"gdrive","jalur":"koleksi/a b"}""", masuk.single().badan)
+        assertEquals("gdrive:koleksi/a b/Musim 1", k.linkRclone(k.isi!!.single().nama))
+        assertTrue(k.naik())
+        assertEquals("koleksi", k.jalur)
+        assertTrue(k.naik())
+        assertTrue(k.naik())
+        assertNull(k.remote)
+        assertTrue(!k.naik())
+        k.terima(emptyList())
+        assertEquals("Tidak ada link di teks itu", k.galat)
+    }
+}
+
+class UjiFormulir : ServerUji() {
+    private fun server(simpan: () -> MockResponse = { balas("""{"id":5}""") }) {
+        jawab = { m ->
+            when (m.jalur) {
+                "/api/jobs/5/form" ->
+                    if (m.metode == "GET") balas("""{"batch":"awal","files":[{"path":"a.mkv","kind":"video","subs":["ind","eng"]},{"path":"b.jpg","kind":"image","subs":[]}]}""")
+                    else simpan()
+                "/api/jobs/5/names" -> balas("""{"files":[{"path":"a.mkv","name":"Judul.001.mp4"}],"clash":[]}""")
+                "/api/jobs/5/frame" -> balas("""{"image":"data:image/jpeg;base64,AAAA","missing_fonts":["Font X"]}""")
+                "/v1/sync" -> balas(
+                    """{"items":[{"t":"folder","id":"f1","parent_id":"","name":"Koleksi"},{"t":"label","id":"l1","type":"tag","name":"baru"}],
+                        "next":{"rev":1,"id":"x"},"more":false,"head":1}""",
+                )
+                else -> null
+            }
+        }
+    }
+
+    @Test
+    fun badan_formulir_tepat_dan_isian_tersimpan_sampai_terkirim() = runBlocking {
+        pakaiKunci()
+        server()
+        val f = KeadaanFormulir(5)
+        f.muat()
+        f.muatFolder()
+        assertEquals("awal", f.batch)
+        assertEquals(listOf("baru"), f.katalog!!.label["tag"])
+        f.ubah {
+            f.batch = "set-baru"
+            f.folder = "f1"
+            f.dim = "2D"
+            f.dasar = "Judul"
+            f.label = mapOf("tag" to "a, b", "country" to "Jepang")
+        }
+        f.pilihTrack("a.mkv", 1)
+
+        // Aplikasi ditutup lalu dibuka lagi.
+        val lagi = KeadaanFormulir(5)
+        lagi.muat()
+        lagi.muatFolder()
+        assertEquals("set-baru", lagi.batch)
+        assertEquals("f1", lagi.folder)
+        assertEquals(mapOf("a.mkv" to 1), lagi.subs)
+        assertEquals("Menunggu pemeriksaan ID batch", lagi.kurang())
+        lagi.cekBatch = "set-baru" to null
+        assertEquals("Menunggu pratinjau nama", lagi.kurang())
+        lagi.muatNama()
+        assertNull(lagi.kurang())
+        lagi.kirim()
+        tunggu { !lagi.sibuk }
+
+        val badan = masuk.single { it.metode == "POST" && it.jalur == "/api/jobs/5/form" }.badan
+        assertEquals(
+            """{"batch":"set-baru","folder_id":"f1","dim":"2D","base":"Judul","labels":[{"type":"country","name":"Jepang"},{"type":"tag","name":"a"},{"type":"tag","name":"b"}],"subs":{"a.mkv":1}}""",
+            badan,
+        )
+        sama("""{"base":"Judul"}""", masuk.last { it.jalur == "/api/jobs/5/names" }.badan)
+        assertNull(SimpananIsian.ambil(5))
+    }
+
+    @Test
+    fun konflik_409_dijelaskan_dan_isian_tidak_dibuang() = runBlocking {
+        pakaiKunci()
+        server { balas("""{"detail":"Job ini tidak sedang menunggu. Segarkan antrean."}""", 409) }
+        val f = KeadaanFormulir(5)
+        f.muat()
+        f.ubah { f.batch = "set-baru"; f.dim = "3D" }
+        f.cekBatch = "set-baru" to null
+        f.muatNama()
+        f.kirim()
+        tunggu { !f.sibuk }
+        assertTrue(f.galat!!.startsWith("Job ini tidak lagi menunggu formulir"))
+        assertEquals("3D", SimpananIsian.ambil(5)!!.getString("dim"))
+    }
+
+    @Test
+    fun contoh_frame_mengirim_track_dan_dimensi() {
+        pakaiKunci()
+        server()
+        val f = KeadaanFormulir(5)
+        f.lihatContoh("a.mkv")
+        tunggu { f.contoh["a.mkv"]?.sibuk == false }
+        sama("""{"path":"a.mkv","dim":"2D","track":null}""", masuk.single().badan)
+        assertEquals(listOf("Font X"), f.contoh["a.mkv"]!!.fontHilang)
+    }
+}

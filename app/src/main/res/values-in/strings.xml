@@ -1,0 +1,19 @@
+<resources>
+    <string name="search_hint">Cari file dan arsip...</string>
+    <string name="sort_name">Nama</string>
+    <string name="sort_date">Tanggal</string>
+    <string name="sort_size">Ukuran</string>
+    <string name="sort_type">Jenis</string>
+    <string name="view_list">Daftar</string>
+    <string name="view_grid">Kisi</string>
+    <string name="action_copy">Salin</string>
+    <string name="action_cut">Potong</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_compress">Kompres</string>
+    <string name="action_extract">Ekstrak</string>
+    <string name="action_extract_to">Ekstrak ke...</string>
+    <string name="action_select_all">Pilih semua</string>
+    <string name="empty_folder">Folder kosong</string>
+    <string name="browser_copying">Menyalin file</string>
+    <string name="browser_moving">Memindahkan file</string>
+</resources>

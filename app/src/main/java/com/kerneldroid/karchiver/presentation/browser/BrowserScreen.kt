@@ -1,0 +1,939 @@
+@file:OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class
+)
+
+package com.kerneldroid.karchiver.presentation.browser
+
+import android.content.pm.ResolveInfo
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kerneldroid.karchiver.R
+import com.kerneldroid.karchiver.data.TypeFilter
+import com.kerneldroid.karchiver.data.FileItem
+import com.kerneldroid.karchiver.data.FormatRegistry
+import com.kerneldroid.karchiver.data.archive.TaskStatus
+import com.kerneldroid.karchiver.data.storage.AppVolume
+import com.kerneldroid.karchiver.presentation.LocalQuoteCopyPath
+import com.kerneldroid.karchiver.presentation.components.AppSymbols
+import com.kerneldroid.karchiver.presentation.components.TombolFolderBaru
+import com.kerneldroid.karchiver.presentation.components.CreateKind
+import com.kerneldroid.karchiver.presentation.components.DismissibleSnackbarHost
+import com.kerneldroid.karchiver.presentation.components.Icon
+import com.kerneldroid.karchiver.presentation.components.RoundedTopScaffold
+import com.kerneldroid.karchiver.presentation.components.ScrollTopButton
+import com.kerneldroid.karchiver.presentation.components.SearchableTopBar
+import com.kerneldroid.karchiver.presentation.components.rememberAdaptiveLayoutInfo
+import com.kerneldroid.karchiver.ui.theme.KArchiverMotion
+import java.io.File
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val SCROLL_TOP_JUMP_THRESHOLD = 12
+private val FabMenuEdgeInset = 16.dp
+
+@Composable
+fun BrowserScreen(
+    vm: BrowserViewModel,
+    confirmDelete: Boolean = true,
+    autoRefresh: Boolean = false,
+    equalShapes: Boolean = false,
+    externalFile: File? = null,
+    onExternalHandled: () -> Unit = {},
+    barLifted: Boolean,
+
+    showMenuButton: Boolean = true,
+    onOpenDrawer: () -> Unit
+) {
+    val quoteCopyPath = LocalQuoteCopyPath.current
+    val state by vm.state.collectAsStateWithLifecycle()
+    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val folderSize by vm.folderSize.collectAsStateWithLifecycle()
+    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val activeTaskCount by vm.activeTaskCount.collectAsStateWithLifecycle()
+    val progressTaskId by vm.progressTaskId.collectAsStateWithLifecycle()
+    val activeOp = tasks.firstOrNull { it.id == progressTaskId }
+    val dialogVisible = progressTaskId != null
+    val runningTask = tasks.firstOrNull { it.status == TaskStatus.RUNNING }
+    val conflict by vm.conflict.collectAsStateWithLifecycle()
+    val verifyActive by vm.verifyActive.collectAsStateWithLifecycle()
+    val preview by vm.preview.collectAsStateWithLifecycle()
+    val verify by vm.verify.collectAsStateWithLifecycle()
+    val volumes by vm.volumes.collectAsStateWithLifecycle()
+    val grantRequest by vm.grantRequest.collectAsStateWithLifecycle()
+    val defaultCompressFormat by vm.defaultCompressFormat.collectAsStateWithLifecycle()
+    val searchHistory by vm.searchHistory.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var showVolumePicker by rememberSaveable { mutableStateOf(false) }
+    val openVolumesAction: () -> Unit = {
+        val singleVolume = resolveSingleVolumeTarget(volumes)
+        if (singleVolume != null) {
+            vm.switchVolume(singleVolume)
+        } else {
+            showVolumePicker = true
+        }
+    }
+    var grantTarget by remember { mutableStateOf<AppVolume?>(null) }
+    val treePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        val target = grantTarget
+        grantTarget = null
+        if (uri != null && target != null) {
+            scope.launch {
+                vm.onTreeGranted(uri, target.id)
+                snackbar.showSnackbar(context.getString(R.string.browser_access_granted, target.label))
+            }
+        }
+    }
+
+    LaunchedEffect(grantRequest) {
+        val requested = grantRequest ?: return@LaunchedEffect
+        val res = snackbar.showSnackbar(
+            context.getString(R.string.browser_direct_access_failed, requested.label),
+            actionLabel = context.getString(R.string.browser_grant_access)
+        )
+        if (res == SnackbarResult.ActionPerformed) {
+            grantTarget = requested
+            treePicker.launch(null)
+        }
+        vm.dismissGrantRequest()
+    }
+
+    LifecycleResumeEffect(autoRefresh, state.currentDir) {
+        if (autoRefresh) vm.startWatching()
+        onPauseOrDispose { vm.stopWatching() }
+    }
+
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
+    var showCompressDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showOverflow by remember { mutableStateOf(false) }
+    var propsFile by remember { mutableStateOf<File?>(null) }
+    var renameFile by remember { mutableStateOf<File?>(null) }
+    var showBatchRename by remember { mutableStateOf(false) }
+    var openWithFile by remember { mutableStateOf<File?>(null) }
+    var openWithOriginalFile by remember { mutableStateOf<File?>(null) }
+    var openWithApps by remember { mutableStateOf<List<ResolveInfo>>(emptyList()) }
+    var pendingExtract by remember { mutableStateOf<File?>(null) }
+    var createKind by remember { mutableStateOf<CreateKind?>(null) }
+    var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var fabMenuHeight by remember { mutableIntStateOf(0) }
+    var fabMenuCollapsedHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val pullRefreshState = rememberPullToRefreshState()
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val tabletGridState = rememberLazyGridState()
+    val adaptive = rememberAdaptiveLayoutInfo()
+    val showScrollTop by remember {
+        derivedStateOf {
+            when {
+                state.viewMode == ViewMode.LIST && adaptive.isExpanded -> tabletGridState.firstVisibleItemIndex > 3
+                state.viewMode == ViewMode.LIST -> listState.firstVisibleItemIndex > 3
+                else -> gridState.firstVisibleItemIndex > 5
+            }
+        }
+    }
+
+    val selectedItems = remember(state.items, state.selected) {
+        state.items.filter { state.selected.contains(it.file.absolutePath) }
+    }
+    val selectedSizeBytes = remember(selectedItems) {
+        selectedItems.filter { !it.isDirectory }.sumOf { it.size }
+    }
+    val singleArchive = selectedItems.singleOrNull()?.takeIf { FormatRegistry.isArchiveFile(it.name) }
+
+    fun openItem(item: FileItem) {
+        when {
+            state.isSelectionMode -> vm.toggleSelect(item.file.absolutePath)
+            item.isDirectory -> vm.navigateTo(item.file)
+            FormatRegistry.isArchiveFile(item.name) -> {
+                vm.recordInteraction(item.file)
+                pendingExtract = item.file
+            }
+            else -> vm.openFile(context, item.file)
+        }
+    }
+
+    val handleItemClick: (FileItem) -> Unit = { item ->
+        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        if (state.isSelectionMode) {
+            vm.toggleSelect(item.file.absolutePath)
+        } else {
+            openItem(item)
+        }
+    }
+
+    val handleItemLongClick: (FileItem) -> Unit = { item ->
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        vm.toggleSelect(item.file.absolutePath)
+    }
+
+    val kirimRemoter = LocalKirimRemoter.current
+    val itemContextActions = remember(confirmDelete, state.isSelectionMode) {
+        FileContextActions(
+            onOpenOrExtract = { item ->
+                when {
+                    item.isDirectory -> vm.navigateTo(item.file)
+                    FormatRegistry.isArchiveFile(item.name) -> {
+                        vm.recordInteraction(item.file)
+                        pendingExtract = item.file
+                    }
+                    else -> vm.openFile(context, item.file)
+                }
+            },
+            onCopy = { item ->
+                vm.setSelection(setOf(item.file.absolutePath))
+                vm.copySelection()
+            },
+            onCut = { item ->
+                vm.setSelection(setOf(item.file.absolutePath))
+                vm.cutSelection()
+            },
+            onRename = { item -> renameFile = item.file },
+            onCompress = { item ->
+                vm.setSelection(setOf(item.file.absolutePath))
+                showCompressDialog = true
+            },
+            onProperties = { item -> propsFile = item.file },
+            onKirimRemoter = kirimRemoter?.let { kirim -> { item -> kirim(listOf(item.file)) } },
+            onDelete = { item ->
+                if (confirmDelete) {
+                    vm.setSelection(setOf(item.file.absolutePath))
+                    showDeleteConfirm = true
+                } else {
+                    vm.deleteFile(item.file) { r ->
+                        showDeleteResultSnackbar(context, scope, snackbar, vm, vm.state.value.trashEnabled, r)
+                    }
+                }
+            }
+        )
+    }
+
+    val handleDropUris: (List<Uri>, File, () -> Unit) -> Unit = { uris, targetDir, onComplete ->
+        launchDropUris(context, scope, snackbar, vm, state.elevationMode, uris, targetDir, onComplete)
+    }
+
+    var showUndoRedoPill by remember { mutableStateOf(false) }
+    LaunchedEffect(state.opRevision, state.canUndo, state.canRedo) {
+        if (!state.canUndo && !state.canRedo) {
+            showUndoRedoPill = false
+        } else if (vm.consumeUndoRedoPillRevision(state.opRevision)) {
+            showUndoRedoPill = true
+            delay(5_500L)
+            showUndoRedoPill = false
+        }
+    }
+
+    fun closeSearch() {
+        if (state.query.isNotBlank()) vm.recordSearchHistory(state.query)
+        searchActive = false
+        if (state.query.isNotEmpty()) vm.setQuery("")
+    }
+
+    BackHandler(enabled = fabMenuExpanded || searchActive || state.isSelectionMode || vm.canGoUp()) {
+        when {
+            fabMenuExpanded -> fabMenuExpanded = false
+            searchActive -> closeSearch()
+            state.isSelectionMode -> vm.clearSelection()
+            else -> {
+                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                vm.navigateUp()
+            }
+        }
+    }
+
+    RoundedTopScaffold(
+        modifier = Modifier.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when {
+                event.isCtrlPressed && event.key == Key.F -> { searchActive = true; true }
+                event.key == Key.Escape -> when {
+                    fabMenuExpanded -> { fabMenuExpanded = false; true }
+                    searchActive -> { closeSearch(); true }
+                    state.isSelectionMode -> { vm.clearSelection(); true }
+                    else -> false
+                }
+                event.isAltPressed && event.key == Key.DirectionLeft && vm.canGoUp() -> { vm.navigateUp(); true }
+                !searchActive && event.isCtrlPressed && event.key == Key.A -> { vm.selectAll(); true }
+                !searchActive && event.isCtrlPressed && event.key == Key.C && state.isSelectionMode -> { vm.copySelection(); true }
+                !searchActive && event.isCtrlPressed && event.key == Key.X && state.isSelectionMode -> { vm.cutSelection(); true }
+                !searchActive && event.isCtrlPressed && event.key == Key.V && vm.clipboard != null -> {
+                    vm.paste { r ->
+                        if (r.isFailure) {
+                            scope.launch { snackbar.showSnackbar(context.getString(R.string.browser_paste_failed)) }
+                        }
+                    }
+                    true
+                }
+                !searchActive && event.isCtrlPressed && event.isShiftPressed && event.key == Key.Z && state.canRedo -> {
+                    vm.redo { r ->
+                        if (r.isFailure) {
+                            scope.launch { snackbar.showSnackbar(context.getString(R.string.browser_redo_failed)) }
+                        }
+                    }
+                    true
+                }
+                !searchActive && event.isCtrlPressed && !event.isShiftPressed && event.key == Key.Z && state.canUndo -> {
+                    vm.undo { r ->
+                        if (r.isFailure) {
+                            scope.launch { snackbar.showSnackbar(context.getString(R.string.browser_undo_failed)) }
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        },
+        barLifted = barLifted,
+        snackbarHost = { DismissibleSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = !searchActive && !state.isSelectionMode && vm.clipboard == null && state.accessIssue == null,
+                enter = fadeIn(KArchiverMotion.fastFade) +
+                    scaleIn(initialScale = 0.8f, animationSpec = KArchiverMotion.snappyFloat) +
+                    slideInVertically(KArchiverMotion.snappySpatial) { it / 3 },
+                exit = fadeOut(KArchiverMotion.fastFade) +
+                    scaleOut(targetScale = 0.78f, animationSpec = KArchiverMotion.snappyFloat) +
+                    slideOutVertically(KArchiverMotion.snappySpatial) { it / 3 }
+            ) {
+                Column(
+                    modifier = Modifier.navigationBarsPadding(),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ScrollTopButton(
+                        visible = showScrollTop && !fabMenuExpanded && fabMenuHeight <= fabMenuCollapsedHeight,
+                        modifier = Modifier.padding(end = (FabMenuEdgeInset - 12.dp).coerceAtLeast(0.dp)),
+                        onClick = {
+                            scope.launch {
+                                when {
+                                    state.viewMode == ViewMode.LIST && adaptive.isExpanded -> {
+                                        if (tabletGridState.firstVisibleItemIndex > SCROLL_TOP_JUMP_THRESHOLD) {
+                                            tabletGridState.scrollToItem(SCROLL_TOP_JUMP_THRESHOLD)
+                                        }
+                                        tabletGridState.animateScrollToItem(0)
+                                    }
+                                    state.viewMode == ViewMode.LIST -> {
+                                        if (listState.firstVisibleItemIndex > SCROLL_TOP_JUMP_THRESHOLD) {
+                                            listState.scrollToItem(SCROLL_TOP_JUMP_THRESHOLD)
+                                        }
+                                        listState.animateScrollToItem(0)
+                                    }
+                                    else -> {
+                                        if (gridState.firstVisibleItemIndex > SCROLL_TOP_JUMP_THRESHOLD) {
+                                            gridState.scrollToItem(SCROLL_TOP_JUMP_THRESHOLD)
+                                        }
+                                        gridState.animateScrollToItem(0)
+                                    }
+                                }
+                            }
+                        }
+                    )
+                    TombolFolderBaru(
+                        saatKlik = { createKind = CreateKind.FOLDER },
+                        modifier = Modifier.onSizeChanged { size ->
+                            fabMenuHeight = size.height
+                            if (!fabMenuExpanded && size.height < fabMenuCollapsedHeight) {
+                                fabMenuCollapsedHeight = size.height
+                            }
+                        }
+                    )
+                }
+            }
+        },
+        topBar = {
+            Box(
+                Modifier
+            ) {
+                AnimatedContent(
+                    targetState = state.isSelectionMode,
+                    transitionSpec = {
+                        val dir = if (targetState) -1 else 1
+                        (fadeIn(KArchiverMotion.fastFade) +
+                            slideInVertically(KArchiverMotion.snappySpatial) { dir * (it / 5) }) togetherWith
+                            (fadeOut(KArchiverMotion.fastFade) +
+                                slideOutVertically(KArchiverMotion.snappySpatial) { -dir * (it / 5) })
+                    },
+                    label = "topBarMode"
+                ) { inSelection ->
+                    if (inSelection) {
+                        SelectionTopBar(
+                            count = state.selected.size,
+                            allSelected = state.items.isNotEmpty() && state.items.all { it.file.absolutePath in state.selected },
+                            onClose = vm::clearSelection,
+                            onSelectAll = vm::selectAll,
+                            selectedSizeBytes = selectedSizeBytes,
+                            onInvertSelection = vm::invertSelection
+                        )
+                    } else {
+                        SearchableTopBar(
+                            searchActive = searchActive,
+                            query = state.query,
+                            onQueryChange = vm::setQuery,
+                            onCloseSearch = ::closeSearch,
+                            label = "browserSearchBar",
+                            onSearch = { q -> vm.recordSearchHistory(q) }
+                        ) {
+                            Column {
+                                BrowserTopBar(
+                                    current = state.currentDir,
+                                    itemCount = state.items.size,
+                                    canGoUp = vm.showsUpArrow(),
+                                    onNavigateUp = { vm.navigateUp() },
+                                    showMenuButton = showMenuButton,
+                                    onOpenDrawer = onOpenDrawer,
+                                    onOpenVolumes = onOpenDrawer,
+                                    judul = volumes.firstOrNull { it.root.absolutePath == state.currentDir.absolutePath }
+                                        ?.let { if (it.isPrimary) stringResource(R.string.browser_internal_storage) else it.label }
+                                        ?: state.currentDir.name.ifEmpty { "/" },
+                                    filterAktif = state.typeFilter != TypeFilter.ALL,
+                                    showUndoRedo = showUndoRedoPill,
+                                    canUndo = state.canUndo,
+                                    canRedo = state.canRedo,
+                                    onUndo = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        vm.undo { r ->
+                                            scope.launch {
+                                                val res = snackbar.showSnackbar(
+                                                    message = context.getString(
+                                                        if (r.isSuccess) R.string.browser_undone else R.string.browser_undo_failed
+                                                    ),
+                                                    actionLabel = if (r.isSuccess) context.getString(R.string.action_redo) else null,
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) vm.redo()
+                                            }
+                                        }
+                                    },
+                                    onRedo = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        vm.redo { r ->
+                                            scope.launch {
+                                                snackbar.showSnackbar(
+                                                    context.getString(
+                                                        if (r.isSuccess) R.string.browser_redone else R.string.browser_redo_failed
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onToggleSearch = { searchActive = true },
+                                    onOpenSort = { showSortSheet = true },
+                                    showProgress = activeTaskCount > 0 && !dialogVisible,
+                                    progressFraction = runningTask?.fraction ?: 0f,
+                                    progressDeterminate = (runningTask?.total ?: 0L) > 0L,
+                                    onShowProgress = vm::showProgressDialog
+                                )
+                                val currentPath = state.currentDir.absolutePath
+                                val isCurrentFavorite = currentPath in state.favorites
+                                Breadcrumbs(
+                                    current = state.currentDir,
+                                    volumes = volumes,
+                                    systemBrowsing = vm.canBrowseSystem(),
+                                    isFavorite = isCurrentFavorite,
+                                    onToggleFavorite = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        scope.launch {
+                                            val added = vm.toggleFavorite(currentPath)
+                                            snackbar.showSnackbar(
+                                                context.getString(
+                                                    if (added) R.string.browser_added_favorites else R.string.browser_removed_favorites
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onNavigate = vm::navigateTo,
+                                    onOpenVolumes = openVolumesAction
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        val showSearchChips = searchActive && state.query.isBlank() && searchHistory.isNotEmpty()
+        LaunchedEffect(showSearchChips) {
+            if (showSearchChips) {
+                when {
+                    state.viewMode == ViewMode.LIST && adaptive.isExpanded ->
+                        if (tabletGridState.firstVisibleItemIndex <= 1) tabletGridState.scrollToItem(0)
+                    state.viewMode == ViewMode.LIST ->
+                        if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+                    else ->
+                        if (gridState.firstVisibleItemIndex <= 1) gridState.scrollToItem(0)
+                }
+            }
+        }
+        val searchChipsHeader: (@Composable () -> Unit)? = if (showSearchChips) {
+            {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    searchHistory.forEach { recentQuery ->
+                        SuggestionChip(
+                            onClick = {
+                                vm.setQuery(recentQuery)
+                                vm.recordSearchHistory(recentQuery)
+                            },
+                            label = {
+                                Text(recentQuery, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            icon = { Icon(AppSymbols.History, null, Modifier.size(16.dp)) }
+                        )
+                    }
+                    AssistChip(
+                        onClick = { vm.clearSearchHistory() },
+                        label = { Text(stringResource(R.string.browser_search_history_clear)) },
+                        leadingIcon = { Icon(AppSymbols.Close, null, Modifier.size(16.dp)) }
+                    )
+                }
+            }
+        } else {
+            null
+        }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            var showLoadingUi by remember { mutableStateOf(false) }
+            LaunchedEffect(state.isLoading) {
+                if (state.isLoading) {
+                    delay(140L)
+                    showLoadingUi = true
+                } else {
+                    showLoadingUi = false
+                }
+            }
+            if (showLoadingUi) {
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp))
+            }
+            if (state.searchDeep && state.query.isNotBlank()) {
+                Text(
+                    text = if (state.searchCapped) {
+                        pluralStringResource(R.plurals.browser_scanned_files_limit, state.searchScanned, state.searchScanned)
+                    } else {
+                        pluralStringResource(R.plurals.browser_scanned_files, state.searchScanned, state.searchScanned)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+            val accessBannerIssue = state.accessIssue
+            if (accessBannerIssue != null && state.items.isNotEmpty()) {
+                AccessIssueBanner(
+                    issue = accessBannerIssue,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        vm.refresh(pullToRefresh = true)
+                    },
+                    state = pullRefreshState,
+                    modifier = Modifier.fillMaxSize(),
+                    indicator = {}
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        val upAction: (() -> Unit)? = if (vm.canGoUp()) { { vm.navigateUp() } } else null
+                        val accessIssue = state.accessIssue
+                        when {
+                            showLoadingUi && state.items.isEmpty() -> CenterLoading()
+                            state.items.isEmpty() && upAction == null && accessIssue != null ->
+                                AccessBlockedState(issue = accessIssue)
+                            state.items.isEmpty() && upAction == null -> EmptyState(query = state.query)
+                            state.viewMode == ViewMode.LIST -> FileList(
+                                state = state,
+                                listState = listState,
+                                onItemClick = handleItemClick,
+                                onItemLongClick = handleItemLongClick,
+                                onNavigateUp = upAction,
+                                equalShapes = equalShapes,
+                                onSelectionChange = vm::setSelection,
+                                tabletGridState = tabletGridState,
+                                headerContent = searchChipsHeader,
+                                contextActions = itemContextActions,
+                                onDropUris = handleDropUris
+                            )
+                            else -> FileGrid(
+                                state = state,
+                                gridState = gridState,
+                                onItemClick = handleItemClick,
+                                onItemLongClick = handleItemLongClick,
+                                onNavigateUp = upAction,
+                                equalShapes = equalShapes,
+                                onSelectionChange = vm::setSelection,
+                                headerContent = searchChipsHeader,
+                                contextActions = itemContextActions,
+                                onDropUris = handleDropUris
+                            )
+                        }
+                    }
+                }
+                val showPullInfo = pullRefreshState.distanceFraction > 0.08f || refreshing
+                LaunchedEffect(showPullInfo, state.currentDir) {
+                    if (showPullInfo) vm.ensureFolderSize(state.currentDir)
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                ) {
+                    AnimatedVisibility(
+                        visible = showPullInfo,
+                        enter = fadeIn(KArchiverMotion.fastFade) +
+                            expandVertically(
+                                animationSpec = KArchiverMotion.snappySize,
+                                expandFrom = Alignment.Top
+                            ) +
+                            scaleIn(initialScale = 0.96f, animationSpec = KArchiverMotion.snappyFloat),
+                        exit = fadeOut(KArchiverMotion.fastFade) +
+                            shrinkVertically(
+                                animationSpec = KArchiverMotion.snappySize,
+                                shrinkTowards = Alignment.Top
+                            )
+                    ) {
+                        val matchingSize = folderSize.path == state.currentDir.absolutePath
+                        FolderPullInfoCard(
+                            currentDir = state.currentDir,
+                            items = state.items,
+                            folderSizeBytes = if (matchingSize) folderSize.bytes else null,
+                            isCalculatingSize = !matchingSize || folderSize.isCalculating,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                        )
+                    }
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = pullRefreshState,
+                        isRefreshing = refreshing,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                SelectionBottomBar(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    visible = state.isSelectionMode,
+                    canExtract = singleArchive != null,
+                    onCopy = {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                        vm.copySelection()
+                    },
+                    onCut = {
+                        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        vm.cutSelection()
+                    },
+                    onDelete = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (confirmDelete) showDeleteConfirm = true
+                        else vm.deleteSelection { r ->
+                            showDeleteResultSnackbar(context, scope, snackbar, vm, vm.state.value.trashEnabled, r)
+                        }
+                    },
+                    onCompress = { showCompressDialog = true },
+                    onExtract = { pendingExtract = singleArchive?.file },
+                    onShare = {
+                        val files = selectedItems.map { it.file }
+                        scope.launch {
+                            shareFiles(context, files, vm::stageFileForExternal).onFailure {
+                                snackbar.showSnackbar(context.getString(R.string.browser_cannot_share))
+                            }
+                        }
+                    },
+                    onOpenOverflow = { showOverflow = true },
+                    overflowContent = {
+                        val files = selectedItems.map { it.file }
+                        val single = files.singleOrNull()
+                        val selectedPaths = files.map { it.absolutePath }
+                        val favCount = selectedPaths.count { it in state.favorites }
+                        val favState = when {
+                            selectedPaths.isEmpty() -> null
+                            favCount == 0 -> FavoriteSelectionState.NONE
+                            favCount == selectedPaths.size -> FavoriteSelectionState.ALL
+                            else -> FavoriteSelectionState.MIXED
+                        }
+                        FileOverflowMenu(
+                            expanded = showOverflow,
+                            onDismiss = { showOverflow = false },
+                            single = single != null,
+                            favoriteState = favState,
+                            onAddFavorites = {
+                                vm.clearSelection()
+                                scope.launch {
+                                    vm.addFavorites(selectedPaths)
+                                    snackbar.showSnackbar(context.getString(R.string.browser_added_favorites))
+                                }
+                            },
+                            onRemoveFavorites = {
+                                vm.clearSelection()
+                                scope.launch {
+                                    vm.removeFavorites(selectedPaths)
+                                    snackbar.showSnackbar(context.getString(R.string.browser_removed_favorites))
+                                }
+                            },
+                            onInvertFavorites = {
+                                vm.clearSelection()
+                                scope.launch {
+                                    vm.invertFavorites(selectedPaths)
+                                    snackbar.showSnackbar(context.getString(R.string.browser_favorites_updated))
+                                }
+                            },
+                            onRename = if (single != null) { { renameFile = single } } else null,
+                            onBatchRename = if (files.size > 1) { { showBatchRename = true } } else null,
+                            onProperties = { if (single != null) propsFile = single },
+                            onKirimRemoter = kirimRemoter?.takeIf { files.isNotEmpty() && files.none { it.isDirectory } }?.let { kirim ->
+                                { vm.clearSelection(); kirim(files) }
+                            },
+                            onShare = null,
+                            onOpenWith = {
+                                if (single != null) {
+                                    scope.launch {
+                                        val resolved = if (single.isDirectory) {
+                                            Result.success(single)
+                                        } else {
+                                            prepareFileForExternal(context, single, vm::stageFileForExternal)
+                                        }
+                                        val target = resolved.getOrNull()
+                                        if (target == null) {
+                                            snackbar.showSnackbar(context.getString(R.string.browser_cannot_open_with))
+                                        } else {
+                                            val mime = if (target.isDirectory) "*/*"
+                                            else FormatRegistry.forExtension(target.extension).mime
+                                            openWithApps = queryOpenWith(context, target, mime)
+                                            openWithOriginalFile = single
+                                            openWithFile = target
+                                        }
+                                    }
+                                }
+                            },
+                            onCopyPath = {
+                                copyPaths(context, files, quoteCopyPath)
+                                scope.launch {
+                                    snackbar.showSnackbar(
+                                        context.getString(
+                                            if (files.size == 1) R.string.browser_path_copied else R.string.browser_paths_copied
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                    }
+                )
+                ClipboardFloatingBar(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, bottom = 16.dp),
+                    visible = !state.isSelectionMode && vm.clipboard != null,
+                    count = vm.clipboard?.first?.size ?: 0,
+                    onPaste = {
+                        vm.paste { r ->
+                            scope.launch {
+                                val res = snackbar.showSnackbar(
+                                    message = context.getString(if (r.isSuccess) R.string.browser_pasted else R.string.browser_paste_failed),
+                                    actionLabel = if (r.isSuccess) context.getString(R.string.action_undo) else null,
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (res == SnackbarResult.ActionPerformed) vm.undo()
+                            }
+                        }
+                    },
+                    onCancel = vm::cancelClipboard
+                )
+            }
+        }
+    }
+
+    if (showSortSheet) {
+        SortSheet(state = state, vm = vm, onDismiss = { showSortSheet = false })
+    }
+
+    if (showVolumePicker) {
+        VolumePickerDialog(
+            current = state.currentDir,
+            volumes = volumes,
+            onPick = { vm.switchVolume(it); showVolumePicker = false },
+            onDismiss = { showVolumePicker = false }
+        )
+    }
+
+    preview.file?.let { file ->
+        PreviewSheet(
+            archive = file,
+            preview = preview,
+            viewMode = state.viewMode,
+            elevationMode = state.elevationMode,
+            barLifted = barLifted,
+            fallbackExtractDir = state.currentDir,
+            sortBy = state.sortBy,
+            sortAscending = state.ascending,
+            foldersFirst = state.foldersFirst,
+            onDismiss = vm::closePreview,
+            onExitToFolder = { vm.closePreview(); vm.navigateTo(it) },
+            onUnlock = { password -> vm.openPreview(file, password) }
+        )
+    }
+
+    LaunchedEffect(preview.error) {
+        val err = preview.error
+        if (preview.file != null && err != null &&
+            err != R.string.browser_password_required && err != R.string.browser_wrong_password
+        ) {
+            snackbar.showSnackbar(context.getString(err))
+        }
+    }
+
+    var extractVerifyInline by remember { mutableStateOf(false) }
+
+    BrowserActionFlows(
+        vm = vm,
+        state = state,
+        selectedItems = selectedItems,
+        propsFile = propsFile,
+        onPropsFileChange = { propsFile = it },
+        renameFile = renameFile,
+        onRenameFileChange = { renameFile = it },
+        showBatchRename = showBatchRename,
+        onDismissBatchRename = { showBatchRename = false },
+        openWithFile = openWithFile,
+        openWithOriginalFile = openWithOriginalFile,
+        openWithApps = openWithApps,
+        onOpenWithReady = { file, apps ->
+            openWithApps = apps
+            openWithOriginalFile = null
+            openWithFile = file
+        },
+        onDismissOpenWith = {
+            openWithFile = null
+            openWithOriginalFile = null
+        },
+        conflict = conflict,
+        showDeleteConfirm = showDeleteConfirm,
+        onDismissDeleteConfirm = { showDeleteConfirm = false },
+        externalFile = externalFile,
+        onExternalHandled = onExternalHandled,
+        onPendingExtractChange = { pendingExtract = it },
+        verify = verify,
+        activeOp = activeOp,
+        dialogVisible = dialogVisible,
+        verifyActive = verifyActive,
+        suppressVerifyDialog = extractVerifyInline && pendingExtract != null,
+        createKind = createKind,
+        onDismissCreate = { createKind = null },
+        snackbar = snackbar,
+        scope = scope
+    )
+
+    BrowserCompressFlow(
+        visible = showCompressDialog,
+        vm = vm,
+        currentDir = state.currentDir,
+        selectedItems = selectedItems,
+        defaultCompressFormat = defaultCompressFormat,
+        snackbar = snackbar,
+        scope = scope,
+        onDismiss = { showCompressDialog = false }
+    )
+
+    BrowserExtractFlows(
+        vm = vm,
+        currentDir = state.currentDir,
+        pendingExtract = pendingExtract,
+        onPendingExtractChange = {
+            pendingExtract = it
+            if (it == null) extractVerifyInline = false
+        },
+        verify = verify,
+        onInlineVerifyChange = { extractVerifyInline = it },
+        snackbar = snackbar,
+        scope = scope
+    )
+}
+
+internal fun resolveSingleVolumeTarget(volumes: List<AppVolume>): AppVolume? =
+    volumes.singleOrNull()
+

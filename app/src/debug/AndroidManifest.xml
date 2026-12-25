@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hanya APK debug: mengarahkan aplikasi ke server tiruan di emulator (alat/server_tiruan.py). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application android:networkSecurityConfig="@xml/jaringan_uji" tools:ignore="MissingApplicationIcon">
+        <receiver android:name="io.github.cafeisekai.reelmaster.SetelUji" android:exported="true" tools:ignore="ExportedReceiver" />
+    </application>
+</manifest>

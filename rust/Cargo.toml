@@ -1,0 +1,43 @@
+[package]
+name = "karchiver_rs"
+version = "0.1.0"
+edition = "2024"
+description = "KArchiver Rust core: secure archive compress/extract/list"
+license = "Apache-2.0"
+repository = "https://github.com/sysrv64/KArchiver"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.22.4" }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs", "bzip2", "lzma", "zstd", "aes-crypto", "zeroize"] }
+zesven = { version = "3.2", default-features = false, features = ["lzma", "lzma2", "deflate", "bzip2", "ppmd", "aes", "parallel", "zstd", "lz4"] }
+tar = "0.4.46"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs", "runtime_detection"] }
+bzip2 = "0.6"
+zstd = { version = "0.14.3", features = ["zstdmt"] }
+lzma-rust2 = "0.25"
+lz4_flex = "0.14"
+walkdir = "2.5"
+thiserror = "2.0"
+rars = { version = "0.13", features = ["parallel", "write", "encryption", "cjk-names"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+tempfile = "3.27"
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+libc = "0.2.191"
+
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+[lints.cargo]
+unused_dependencies = "warn"
+
+[lints.clippy]
+all = "warn"

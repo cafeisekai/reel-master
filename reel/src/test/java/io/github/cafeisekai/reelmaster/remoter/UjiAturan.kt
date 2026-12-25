@@ -1,0 +1,93 @@
+package io.github.cafeisekai.reelmaster.remoter
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** Termasuk semua contoh uji vps.test.mjs dari Admin lama. */
+class UjiAturan {
+    @Test
+    fun satu_link_per_baris_tanpa_kembar() =
+        assertEquals(listOf("https://a/1", "yt:https://b/2"), uraikanLink(" https://a/1 \n\nhttps://a/1\nyt:https://b/2"))
+
+    @Test
+    fun job_formulir() {
+        val u = uraikan(Job(4, "formulir", "menunggu", "x", src = listOf("https://a/b/set.rar?t=1")))
+        assertEquals(Uraian("#4 set.rar", "Formulir · menunggu", "Ketuk untuk mengisi formulir", Aksi.FORMULIR), u)
+    }
+
+    @Test
+    fun sandi_label_dan_nama() {
+        val u = uraikan(Job(1, "ekstrak", "menunggu", "Sandi arsip diperlukan: x", src = listOf("https://a/b.rar")))
+        assertEquals(Aksi.SANDI, u.aksi)
+        assertEquals(listOf("tag" to "a", "tag" to "b"), labelDari(mapOf("tag" to " a, ,b ", "actor" to "")))
+        assertEquals("Kiriman dari HP", namaJob(Job(1, "olah", "jalan", src = listOf("unggah:abc"))))
+        assertEquals("abcde", namaJob(Job(1, "olah", "jalan", batch = "abcde", src = listOf("unggah:abc"))))
+        assertEquals("Job", namaJob(Job(1, "olah", "jalan")))
+    }
+
+    @Test
+    fun tombol_sesuai_keadaan_job() {
+        fun nama(stage: String, status: String, timer: Boolean = false) = tombolJob(Job(1, stage, status, timer = timer)).map { it.aksi }
+        assertEquals(listOf("jeda", "batal"), nama("unduh", "jalan"))
+        assertEquals(listOf("lanjut", "batal"), nama("olah", "jeda"))
+        assertEquals(listOf("jeda", "ulang", "batal"), nama("upload", "menunggu", true))
+        assertEquals(listOf("batal"), nama("formulir", "menunggu"))
+        assertEquals(listOf("ulang", "batal"), nama("periksa", "gagal"))
+        assertEquals(listOf("batal"), nama("selesai", "selesai"))
+        assertEquals("Sembunyikan", tombolJob(Job(1, "selesai", "selesai"))[0].label)
+    }
+
+    @Test
+    fun bar_kemajuan_dan_kecepatan() {
+        assertEquals(0.4f, kemajuan(Job(1, "unduh", "jalan", "unduh 40%  1 GB")))
+        assertNull(kemajuan(Job(1, "formulir", "menunggu")))
+        val olah = Job(1, "olah", "jalan", "file 2/2  50%  30.0 fps", files = listOf(BerkasJob("a", "siap"), BerkasJob("b", "menunggu")))
+        assertEquals(0.75f, kemajuan(olah))
+        assertEquals("30,0 fps", lajuCatatan(olah))
+        assertEquals(0.5f, kemajuan(Job(1, "upload", "jalan", files = listOf(BerkasJob("a", "terupload"), BerkasJob("b", "siap")))))
+    }
+
+    @Test
+    fun laju_unduh_dari_selisih_catatan() {
+        val h = PenghitungLaju()
+        fun job(gb: String) = listOf(Job(3, "unduh", "jalan", "unduh 10%  $gb GB"))
+        assertEquals(emptyMap<Int, Long>(), h.hitung(job("1.00"), 0))
+        assertEquals(mapOf(3 to 10_000_000L), h.hitung(job("1.05"), 5_000))
+        assertEquals(emptyMap<Int, Long>(), h.hitung(job("1.05"), 60_000)) // macet
+        assertEquals(emptyMap<Int, Long>(), h.hitung(job("0.20"), 61_000)) // diulang dari awal
+    }
+
+    @Test
+    fun kelompok_job() {
+        assertEquals(Kelompok.MENUNGGU, kelompok(Job(1, "formulir", "menunggu")))
+        assertEquals(Kelompok.MENUNGGU, kelompok(Job(1, "upload", "menunggu")))
+        assertEquals(Kelompok.ANTRE, kelompok(Job(1, "upload", "menunggu", timer = true)))
+        assertEquals(Kelompok.ANTRE, kelompok(Job(1, "olah", "jeda")))
+        assertEquals(Kelompok.ANTRE, kelompok(Job(1, "olah", "antre")))
+        assertEquals(Kelompok.BERJALAN, kelompok(Job(1, "olah", "jalan")))
+        assertEquals(Kelompok.GAGAL, kelompok(Job(1, "olah", "gagal")))
+        assertEquals(Kelompok.SELESAI, kelompok(Job(1, "selesai", "selesai")))
+    }
+
+    @Test
+    fun baca_balasan_server() {
+        val j = bacaJobs(JSONObject("""{"jobs":[{"id":7,"stage":"olah","status":"jalan","note":"","batch":null,"size":1,
+            "src":["unggah:ab"],"timer":false,"files":[{"name":"a.mp4","state":"siap"}],
+            "opsi":{"alat":"otomatis","preset":null,"hardsub":false}}]}""")).single()
+        assertNull(j.batch)
+        assertNull(j.preset)
+        assertEquals(false, j.hardsub)
+        assertEquals(listOf(BerkasJob("a.mp4", "siap")), j.files)
+    }
+
+    @Test
+    fun saran_label_dan_urutan_folder() {
+        assertEquals(listOf("Jepang"), saranLabel(listOf("Jepang", "Korea"), "jep"))
+        assertEquals("Korea, Jepang, ", sisipLabel("Korea, jep", "Jepang"))
+        assertEquals("Korea, Jepang, ", sisipLabel("Korea, ", "Jepang"))
+        val k = Katalog(listOf(Folder("a", "", "Seri 10"), Folder("b", "", "Seri 2"), Folder("c", "b", "Isi")).associateBy { it.id }, emptyMap())
+        assertEquals(listOf("File (paling atas)" to 0, "Seri 2" to 1, "Isi" to 2, "Seri 10" to 1), k.pohon().map { it.first.nama to it.second })
+    }
+}
