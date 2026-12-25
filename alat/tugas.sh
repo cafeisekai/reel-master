@@ -39,7 +39,12 @@ hapus_cabang_uji() {
   done
 }
 
-git diff --name-only --diff-filter=AM "$SEBELUM" "$GITHUB_SHA" -- alat/pemicu | while read -r f; do
+# Cabang baru tidak punya commit pembanding: jalankan semua pemicu yang ada.
+daftar() {
+  if git cat-file -e "$SEBELUM" 2>/dev/null; then git diff --name-only --diff-filter=AM "$SEBELUM" "$GITHUB_SHA" -- alat/pemicu
+  else git ls-files alat/pemicu; fi
+}
+daftar | while read -r f; do
   t=$(basename "$f"); echo "== $t"
   case "$t" in
     arsip-beta) arsip_beta ;;
