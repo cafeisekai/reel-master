@@ -1,0 +1,8 @@
+<resources>
+    <string name="settings_language">Bahasa</string>
+    <string name="settings_language_subtitle">Bahasa aplikasi</string>
+    <string name="language_system">Bawaan sistem</string>
+    <string name="language_en">English</string>
+    <string name="language_ru">Русский</string>
+    <string name="language_zh">中文</string>
+</resources>

@@ -23,7 +23,11 @@ RES_DIR = REPO_ROOT / "app" / "src" / "main" / "res"
 LOCALES_CONFIG = RES_DIR / "xml" / "locales_config.xml"
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
-REQUIRED_LOCALES = ("values-ru", "values-zh")
+REQUIRED_LOCALES = ("values-ru", "values-zh", "values-in")
+
+# BCP-47 language tags whose resource directory uses the legacy Android name.
+# Indonesian is declared as "id" in locales_config.xml but lives in values-in/.
+LOCALE_DIR_OVERRIDES = {"id": "in"}
 
 # Matches Java/Android printf-style format specifiers, including positional (%1$s)
 # and escaped percent signs (%%).
@@ -239,7 +243,7 @@ class TestLocalization(unittest.TestCase):
         }
         self.assertIn("en", declared, "locales_config.xml must declare base locale 'en'")
         for loc in sorted(declared - {"en"}):
-            expected_dir = RES_DIR / f"values-{loc}"
+            expected_dir = RES_DIR / f"values-{LOCALE_DIR_OVERRIDES.get(loc, loc)}"
             self.assertTrue(
                 expected_dir.is_dir() and any(expected_dir.glob("strings*.xml")),
                 f"locales_config.xml declares '{loc}' but {expected_dir.relative_to(REPO_ROOT)} has no strings*.xml",
