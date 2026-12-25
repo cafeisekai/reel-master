@@ -128,6 +128,7 @@ class FullAppUiInstrumentedTest {
         val compressTitle = context.getString(R.string.browser_compress_title)
 
         ActivityScenario.launch(MainActivity::class.java).use {
+            kePenyimpanan()
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithText("alpha.txt").fetchSemanticsNodes().isNotEmpty()
             }
@@ -202,6 +203,7 @@ class FullAppUiInstrumentedTest {
         }
     }
 
+    @org.junit.Ignore("Laci KArchiver diganti pemilih lokasi dan tab Pengaturan di Reel Master")
     @Test
     fun drawerAndSettingsNavigationFlow() {
         assumeStorageGranted()
@@ -272,6 +274,7 @@ class FullAppUiInstrumentedTest {
         val extractLabel = context.getString(R.string.action_extract)
 
         ActivityScenario.launch(MainActivity::class.java).use {
+            kePenyimpanan()
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithText("sample.zip").fetchSemanticsNodes().isNotEmpty()
             }
@@ -311,5 +314,13 @@ class FullAppUiInstrumentedTest {
             assertNotNull("Expected non-null APK icon bitmap", iconBitmap)
             assertTrue(iconBitmap!!.width > 0 && iconBitmap.height > 0)
         }
+    }
+
+    /** Reel Master membuka Media ReelOFF lebih dulu; file HP lewat pemilih lokasi. */
+    private fun kePenyimpanan() {
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Media ReelOFF").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Media ReelOFF").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Penyimpanan HP").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Penyimpanan HP").performClick()
     }
 }

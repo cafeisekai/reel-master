@@ -48,6 +48,7 @@ class ShowcaseScreenshotInstrumentedTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
+    @org.junit.Ignore("Gambar promosi KArchiver; tangkapan layar Reel Master ada di alat/layar.sh")
     @Test
     fun captureShowcaseScreenshots() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

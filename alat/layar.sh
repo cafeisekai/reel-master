@@ -60,6 +60,10 @@ ketuk "Media ReelOFF"; potret 11-lokasi
 ketuk "Penyimpanan HP"; potret 12-penyimpanan 5
 adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'lihat https://contoh.com/video'" -n $UTAMA
 potret 13-bagikan
+# Berkas teks dan arsip dari aplikasi lain.
+adb shell "mkdir -p /sdcard/Documents; echo halo > /sdcard/Documents/catatan.txt"
+adb shell am start -W -a android.intent.action.VIEW -t text/plain -d file:///sdcard/Documents/catatan.txt -n $UTAMA
+potret 13b-buka-berkas 6; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent HOME; sleep 2; adb shell am start -W -n $UTAMA; potret 14-kembali
 # Kunci Admin tidak boleh muncul di log.
 adb logcat -d > catatan/logcat.txt
@@ -68,6 +72,7 @@ if grep -E "ANR in $P|FATAL EXCEPTION" catatan/logcat.txt; then grep -A25 "FATAL
 # Uji bawaan KArchiver di perangkat.
 adb install -r -g keluaran/uji/lama.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell cmd locale set-app-locales $P --user 0 --locales en # uji KArchiver mencocokkan teks lewat resource proses
 adb shell am force-stop $P
 timeout 900 adb shell am instrument -w -r $P.test/androidx.test.runner.AndroidJUnitRunner > $O/instrumen.txt || true
 grep -E "^(OK|FAILURES|Tests run)|shortMsg" $O/instrumen.txt || true
@@ -97,7 +102,7 @@ ketuk_salah_satu() {
   for t in "$@"; do b=$(letak "$t"); if [ -n "$b" ]; then adb shell input tap $b; return 0; fi; done
   return 1
 }
-ketuk_salah_satu Update UPDATE Perbarui Install INSTALL || echo "tombol sistem tidak ketemu"
+ketuk_salah_satu "Update anyway" Update UPDATE Perbarui Install INSTALL || echo "tombol sistem tidak ketemu"
 for _ in $(seq 20); do adb shell dumpsys package $P | grep -q versionName=99.0.0 && break; sleep 2; done
 adb shell dumpsys package $P | grep -m1 versionName
 adb shell dumpsys package $P | grep -q versionName=99.0.0 && echo "PEMBARUAN TERPASANG, unduhan: $A"
