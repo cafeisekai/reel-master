@@ -39,7 +39,7 @@ def job(i, stage, status, note, batch=None, files=(), **k):
 
 BERKAS = [(f"video/{i:02d}.mkv", "video") for i in range(1, 5)] + [("foto/a.jpg", "image"), ("foto/b.jpg", "image"), ("gerak.gif", "image")]
 JOBS = [
-    job(9, "unduh", "jalan", "unduh 42%  0.31 GB", "senja-2026"),
+    {**job(9, "unduh", "jalan", "unduh 42%  0.31 GB", "senja-2026"), "formulir_awal": True},
     job(8, "formulir", "menunggu", "Isi formulir: reelctl isi 8"),
     job(7, "olah", "antre", "", "kota-awan", [("Kota di Awan.001.mp4", "siap"), ("Kota di Awan.002.mp4", "menunggu")]),
     job(6, "unduh", "gagal", "aria2c gagal (22): alamat tidak menjawab", "hutan-lumut"),
@@ -77,6 +77,9 @@ VPS = {
     "/api/presets": lambda: {"sibuk": True, "presets": PRESET},
     "/api/fonts": lambda: {"fonts": [{"nama": "Noto Sans", "berkas": None}, {"nama": "DejaVu Sans", "berkas": None}]},
     "/api/jalur": lambda: {"upload": 2, "maks": 4, "titip": "pikpak:reel-titipan"},
+    "/api/jobs/9/form": lambda: {"awal": True, "intip": {"status": "selesai", "lengkap": True, "catatan": [], "files": [{"path": p, "kind": k, "kelompok": "foto" if p.endswith("jpg") else "video", "ukuran": 240_000_000} for p, k in BERKAS]}, "batch": "senja-2026", "files": [], "playlist": True, "pisah": True, "urutan": True,
+        "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {}, "terukur": {}, "saran_di_atas": 10800},
+        "isian": {"batch": "senja-2026", "folder_id": "", "dim": "2D", "base": "Senja", "pisah": True, "playlist": True, "labels": [{"type": "tag", "name": "malam"}]}},
     "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "pisah": True, "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {d: {"8": 14700, "10": 10890} for d in ("2D", "3D", "Real")}, "terukur": {"2D": True, "3D": False, "Real": True}, "saran_di_atas": 10800}, "urutan": True, "files": [{"path": p, "kind": k, "kelompok": "foto" if p.endswith("jpg") else "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"] if p == "video/01.mkv" else []} for p, k in BERKAS]},
 }
 

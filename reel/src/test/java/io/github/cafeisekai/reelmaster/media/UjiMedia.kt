@@ -630,7 +630,7 @@ class UjiMedia : UjiLayar() {
         assertTrue(vm.tempat is Tempat.UbahPemeran)
         balasPost = { _, _ -> 404 to """{"error":"Alamat tidak ada"}""" }
         layar.runOnUiThread { vm.simpanPemeran(isian) }
-        tungguTeks("Server perlu diperbarui supaya bio dan foto pemeran bisa disimpan.")
+        tungguTeks("Server perlu diperbarui supaya bio dan foto bisa disimpan.")
         tunggu { !vm.sibuk }
         assertEquals(4, unggahan.size)
         balasPost = { _, _ -> 200 to "{}" }
@@ -666,12 +666,40 @@ class UjiMedia : UjiLayar() {
         potretSemua("media_server_lama")
         vm.tutup()
         teks("Studio Contoh").performClick()
+        teks("Foto bulat yang sekarang tetap dipakai.").assertExists()
+        jeda()
+        potret("media_kreator_ubah")
+        teks("Lihat 2 media").performClick()
         teks("2 media").assertExists()
         teks("Matahari terbenam.jpg").assertDoesNotExist()
         jeda()
         potret("media_milik_kreator")
         ket("Kembali").performClick()
         teks("Urut nama").assertExists()
+    }
+
+    @Test
+    fun kreator_bio_dan_foto_tanpa_menimpa_foto_bulat() {
+        muat()
+        layar.runOnUiThread { vm.bukaPengelola(Tempat.Kreator); vm.ubahPemeran(2) }
+        val isian = (vm.tempat as Tempat.UbahPemeran).isian
+        layar.runOnUiThread { isian.bio = "Studio kecil"; vm.tambahFoto(isian, fotoPng()) }
+        tunggu { isian.foto.size == 1 && isian.kerja == null }
+        layar.runOnUiThread { vm.simpanPemeran(isian) }
+        tungguTeks("Kreator disimpan")
+        assertEquals(listOf("/v1/person"), kiriman.map { it.first })
+        assertEquals("Studio kecil", kiriman[0].second.getString("bio"))
+        assertEquals(Tempat.Kreator, vm.tempat)
+
+        // Kreator tanpa foto bulat mendapat yang otomatis.
+        kiriman.clear()
+        layar.runOnUiThread { vm.ubahPemeran(3) }
+        val dua = (vm.tempat as Tempat.UbahPemeran).isian
+        layar.runOnUiThread { vm.tambahFoto(dua, fotoPng()) }
+        tunggu { dua.foto.size == 1 && dua.kerja == null }
+        layar.runOnUiThread { vm.simpanPemeran(dua) }
+        tunggu { vm.tempat == Tempat.Kreator && !vm.sibuk }
+        assertEquals(listOf("/v1/person", "/v1/avatar"), kiriman.map { it.first })
     }
 
     @Test
@@ -693,7 +721,7 @@ class UjiMedia : UjiLayar() {
         tunggu { vm.tempat == Tempat.Kreator }
         kiriman.clear()
         ket("Menu Studio Contoh").performClick()
-        teks("Hapus foto").performClick()
+        teks("Hapus foto bulat").performClick()
         teks("Hapus").performClick()
         assertTrue(kirimanKe("/v1/avatar").single().isNull("data"))
     }

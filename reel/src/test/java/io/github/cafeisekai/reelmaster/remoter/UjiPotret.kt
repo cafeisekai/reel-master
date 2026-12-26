@@ -2,6 +2,7 @@ package io.github.cafeisekai.reelmaster.remoter
 
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
 import android.net.Uri
@@ -240,6 +241,82 @@ class UjiPotret : ServerUji() {
         potret("remoter-contoh-frame")
         daftar().performScrollToNode(hasText("Mulai olah"))
         potret("remoter-formulir-bawah")
+    }
+
+    @Test
+    fun formulir_awal() {
+        pakaiKunci()
+        jawab = { m ->
+            when (m.jalur) {
+                "/api/jobs/21/form" -> if (m.metode == "POST") balas("""{"id":21}""") else balas("""{"awal":true,"batch":"senja-2026","files":[],"playlist":true,"pisah":true,"urutan":true,"kecepatan":{"pilihan":[8,10],"preset":{"2D":8,"3D":8,"Real":8},"detik":{},"terukur":{}}}""")
+                "/api/batch/senja-2026" -> balas("""{"ok":true,"error":null}""")
+                "/v1/sync" -> balas("""{"items":[],"more":false}""")
+                else -> null
+            }
+        }
+        jobsWs = JSONArray().put(jobJson(21, "periksa", "antre").put("formulir_awal", false)).put(jobJson(22, "unduh", "jalan", "unduh 42%  0.31 GB").put("formulir_awal", true))
+        pasang { LayarRemoter() }
+        ada("Formulir sudah diisi, lanjut otomatis setelah diunduh")
+        ada("Ubah formulir")
+        potret("remoter-formulir-awal-daftar")
+        layar.onNodeWithText("Isi formulir").performClick()
+        ada("Job ini belum diunduh.")
+        val gulir = { teks: String -> layar.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(teks, substring = true)) }
+        KeadaanRemoter.formulir!!.let { it.ubah { it.dasar = "Senja"; it.dim = "2D" } }
+        gulir("Kelompokkan")
+        ada("Bila tercampur, foto jadi satu album")
+        potret("remoter-formulir-awal")
+        gulir("Simpan formulir")
+        tunggu { KeadaanRemoter.formulir!!.kurang() == null }
+        potret("remoter-formulir-awal-bawah")
+        layar.onNodeWithText("Simpan formulir").performClick()
+        tunggu { KeadaanRemoter.tampil == Tampil.Daftar }
+        assertTrue(masuk.none { it.jalur.endsWith("/names") })
+    }
+
+    @Test
+    fun formulir_awal_terintip() {
+        pakaiKunci()
+        var selesai = false
+        val isi = (1..12).map { "foto/%02d.jpg".format(it) to "foto" } + (1..3).map { "video/%02d.mp4".format(it) to "video" }
+        jawab = { m ->
+            when (m.jalur) {
+                "/api/jobs/21/form" -> balas("""{"awal":true,"batch":"senja-2026","files":[],"playlist":true,"pisah":true,"urutan":true,"intip":{"status":"belum"},"kecepatan":{"pilihan":[8,10],"preset":{"2D":8,"3D":8,"Real":8},"detik":{},"terukur":{}}}""")
+                "/api/jobs/21/intip" -> if (!selesai) balas("""{"status":"jalan"}""") else balas(JSONObject().put("status", "selesai").put("lengkap", true).put("catatan", JSONArray())
+                    .put("files", JSONArray(isi.map { (p, k) -> JSONObject().put("path", p).put("kind", if (k == "foto") "image" else "video").put("kelompok", k).put("ukuran", 90_000_000) })).toString())
+                "/api/jobs/21/names" -> {
+                    val no = mutableMapOf<String, Int>()
+                    balas(JSONObject().put("clash", JSONArray()).put("files", JSONArray(isi.map { (p, k) ->
+                        JSONObject().put("path", p).put("kelompok", k).put("name", (if (k == "foto") "Senja Foto" else "Senja") + ".%03d.".format(no.merge(k, 1, Int::plus)) + p.substringAfter('.'))
+                    })).toString())
+                }
+                "/api/batch/senja-2026" -> balas("""{"ok":true,"error":null}""")
+                "/v1/sync" -> balas("""{"items":[],"more":false}""")
+                else -> null
+            }
+        }
+        jobsWs = JSONArray().put(jobJson(21, "periksa", "antre").put("formulir_awal", false))
+        layar.mainClock.autoAdvance = false // garis kemajuan bergerak terus
+        pasang { LayarRemoter() }
+        tunggu { layar.mainClock.advanceTimeBy(100); layar.onAllNodes(hasText("Isi formulir")).fetchSemanticsNodes().isNotEmpty() }
+        layar.onNodeWithText("Isi formulir").performClick()
+        tunggu { layar.mainClock.advanceTimeBy(100); KeadaanRemoter.formulir?.intip?.status == "jalan" }
+        layar.mainClock.advanceTimeBy(500)
+        potret("remoter-formulir-intip-jalan")
+        selesai = true
+        tunggu { layar.mainClock.advanceTimeBy(100); KeadaanRemoter.formulir!!.terintip }
+        layar.mainClock.autoAdvance = true
+        KeadaanRemoter.formulir!!.let { it.ubah { it.dasar = "Senja"; it.dim = "2D" } }
+        ada("12 foto, 3 video")
+        tunggu { KeadaanRemoter.formulir!!.let { it.pratinjau?.untuk == it.permintaanNama } }
+        potret("remoter-formulir-intip")
+        val gulir = { teks: String -> layar.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(teks, substring = true)) }
+        gulir("Senja.003.mp4")
+        layar.onNodeWithContentDescription("Seret video/03.mp4").assertExists()
+        potret("remoter-formulir-intip-nama")
+        gulir("Simpan formulir")
+        layar.onNodeWithText("Video dan subtitle").assertDoesNotExist()
+        SimpananIsian.hapus(21)
     }
 
     @Test

@@ -40,11 +40,12 @@ Dengan `dry` balasannya sama ditambah `"dry":true`, dan tidak ada yang berubah (
 ### `POST /v1/labels` (baru di 1.2.0)
 Sama persis dengan `/v1/creator`, untuk semua jenis label: tambahkan `"type"` = `tag`, `character` (Pemeran), `country` (Negara), atau `actor`. Label yang jenisnya beda ditolak 400. Worker lama membalas 404 `Alamat tidak ada`.
 
-### Pemeran (baru di 1.3.0)
-- `/v1/sync`: label punya isian `person`: `null`, atau `{"bio":"","alias":["..."],"photos":[{"id","w","h","size","type"}]}`. Foto pertama = foto utama. Server lama tidak mengirimnya.
+### Pemeran dan Kreator (Pemeran sejak 1.3.0, Kreator sejak 1.4.0)
+- `/v1/sync`: label Pemeran dan Kreator punya isian `person`: `null`, atau `{"bio":"","alias":["..."],"photos":[{"id","w","h","size","type"}]}`. Foto pertama = foto utama. Server lama tidak mengirimnya.
 - `PUT /v1/photo/:id/:ukuran` (kunci Admin): isi gambar mentah dengan `Content-Type` JPEG, PNG, atau WebP. `id` = 16 huruf heksadesimal acak buatan aplikasi; `ukuran` = `sedang` (1280 px, maks. 1,5 MB), `kecil` (480 px, maks. 200 KB), `asli` (maks. 25 MB). Alamat yang sudah berisi tidak ditimpa, jadi aman dikirim ulang.
 - `POST /v1/person` (kunci Admin): `{"id":1,"bio":"","alias":[],"photos":[{"id","w","h"}]}`. Isian yang tidak dikirim tidak berubah. Foto yang belum terunggah lengkap: 409. Bucket belum dipasang: 503.
 - `GET /v1/photo/:id/:ukuran`: tanpa kunci, isinya tidak pernah berganti.
+- `/v1/person` untuk Kreator di server lama ditolak 400.
 - `POST /v1/avatar` juga menerima Pemeran, untuk foto bulat 256x256.
 
 ## Mesin VPS: https://vps.cafeisekai.stream
@@ -123,6 +124,15 @@ Batas: `crf` 20–50, `mbr` 1000–12000, `kecepatan` 6–12, `tinggi` 480/720/1
 - `POST /api/jobs/{id}/names` dan `/form` menerima `"pisah":true` dan `"base_foto"` (opsional; tanpa isian = `base` + " Foto", `""` = nama asli tanpa album). Berlaku hanya bila isinya campuran; bila satu jenis, `playlist` yang dipakai. Balasan `names` lalu memuat `kelompok` per file.
 - `"urutan":true` di `GET /form` = mesin menerima `"urutan":["path",...]` di `/names` dan `/form`: semua path menurut urutan buatan pemakai. Isinya tidak cocok dengan isi job: 409.
 - Dipisah: tiap kelompok berisi lebih dari satu file mendapat `series_id` sendiri dan `part_no` mulai dari 1. ID media tetap mengikuti urutan file di job.
+- Formulir lebih awal (mesin sejak 1.4.0): selama job di tahap `periksa`, `unduh`, atau `ekstrak`, `/api/jobs` dan `/api/ws` memuat `"formulir_awal":false|true` (belum/sudah diisi). Tidak ada = mesin lama atau di luar tahapnya.
+  - `GET /form` lalu membalas `"awal":true`, `"files":[]`, dan `"isian":{...}` bila sudah pernah diisi. `isian` juga ada di formulir biasa bila isian awalnya ternyata tidak cocok; alasannya di `catatan`.
+  - `POST /form` dengan `"awal":true` menyimpan isian tanpa memulai olah. Boleh diulang sampai tahap formulir lewat. `"sandi"` (opsional) dicoba ke setiap arsip dan tidak pernah dikembalikan. `subs` dan `urutan` diabaikan.
+  - Setelah diunduh, mesin menyusun nama sendiri dan meneruskan job. Bila tidak bisa: catatan `Formulir perlu diperiksa: ...` dan job menunggu seperti biasa.
+- Intip isi (mesin sejak 1.5.0), hanya di tahap `periksa`, `unduh`, dan `ekstrak`; di luar itu 409.
+  - `POST /api/jobs/{id}/intip` `{"ulang":false,"sandi":""}` memulai di latar bila belum ada hasil, lalu membalas keadaannya. `GET` alamat yang sama = keadaan terbaru. `GET /form` awal memuatnya sebagai `"intip"`; tidak ada = mesin lama.
+  - Keadaan: `{"status":"belum"|"jalan"}`, atau `{"status":"selesai","lengkap":true,"files":[{"path","kind","kelompok","ukuran"}],"catatan":["..."]}`. `ukuran` 0 = tidak diketahui.
+  - Bila `lengkap`: `/names` sudah bisa dipakai, dan `POST /form` dengan `"awal":true` menerima `urutan`. Nama yang bentrok ditolak saat itu juga. Bila isi sebenarnya berbeda, urutan mengikuti nama file dan `catatan` job menyebutnya.
+- `"catatan"` di `/api/jobs` (opsional) = file yang tidak ikut pada job yang formulirnya diisi lebih awal.
 - `POST /api/jobs/{id}/sandi` boleh dipanggil berkali-kali; semua sandi yang pernah diisi dicoba ke setiap arsip. Catatan job: `Sandi arsip diperlukan untuk a.rar: reelctl sandi 3` atau `Sandi arsip belum cocok untuk …`. Untuk arsip di dalam arsip ada `(isi - untuk melewatinya)`.
 - `POST /api/jobs/{id}/form` menerima `"kecepatan":8|10` (opsional, tanpa isian = ikut preset).
 - `GET /api/jalur` → `{"upload":2,"maks":4,"titip":"pikpak:reel-titipan"}`; `POST` dengan `upload` dan/atau `titip` (`""` = tidak menitip, `null` = remote PikPak yang ada). Tidak ada = mesin lama.

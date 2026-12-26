@@ -74,7 +74,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.SecureRandom
 
-// Pemeran: bio, nama lain, dan sampai tiga foto. Fotonya disiapkan di HP, lalu dikirim ke Worker.
+// Pemeran dan kreator: bio, nama lain, dan sampai tiga foto. Fotonya disiapkan di HP, lalu dikirim ke Worker.
 
 /** Alasan yang bisa langsung dibaca pemakai. */
 class FotoDitolak(pesan: String) : Exception(pesan)
@@ -84,8 +84,10 @@ class FotoSiap(val foto: FotoOrang, val jenis: String, val berkas: Map<String, F
     val terkirim = HashSet<String>()
 }
 
-/** Isian layar pemeran. Hidup di ViewModel, jadi tidak hilang saat layar diputar. */
-class IsianPemeran(val id: Int, val nama: String, val awal: Orang) {
+/** Isian layar pemeran atau kreator ([jenis] labelnya). Hidup di ViewModel, jadi tidak hilang saat layar diputar. */
+class IsianPemeran(val id: Int, val nama: String, val awal: Orang, val jenis: String = "character") {
+    /** Pengelola asalnya. */
+    val asal: Tempat get() = if (jenis == "actor") Tempat.Kreator else Tempat.Pemeran
     var bio by mutableStateOf(awal.bio)
     var teksAlias by mutableStateOf(awal.alias.joinToString(", "))
     var foto by mutableStateOf(awal.foto)
@@ -183,7 +185,7 @@ fun UbahPemeran(vm: MediaVm, isian: IsianPemeran) {
     val pemilih = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) vm.tambahFoto(isian, it) }
     fun keluar() {
         if (tunggu) return
-        if (isian.berubah) vm.buka(Jendela.BuangIsian) else vm.tempat = Tempat.Pemeran
+        if (isian.berubah) vm.buka(Jendela.BuangIsian) else vm.tempat = isian.asal
     }
     BackHandler { keluar() }
 
@@ -200,7 +202,7 @@ fun UbahPemeran(vm: MediaVm, isian: IsianPemeran) {
     }
     GulirSaatMenyeret(penyeret, with(LocalDensity.current) { 72.dp.toPx() })
 
-    LayarReel(isian.nama, keterangan = "Pemeran", saatKembali = ::keluar) { sela ->
+    LayarReel(isian.nama, keterangan = sebutan(isian.jenis).replaceFirstChar(Char::uppercase), saatKembali = ::keluar) { sela ->
         LazyColumn(
             Modifier.fillMaxSize().imePadding(), state = gulir,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp + sela.calculateBottomPadding()),
@@ -212,7 +214,8 @@ fun UbahPemeran(vm: MediaVm, isian: IsianPemeran) {
                     Column {
                         Text(isian.nama, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            if (isian.foto.isEmpty()) "Foto bulat diambil dari foto utama." else "Foto bulat ikut foto utama, atau atur sendiri.",
+                            if (isian.foto.isEmpty() && label?.avatar != null) "Foto bulat yang sekarang tetap dipakai."
+                            else if (isian.foto.isEmpty()) "Foto bulat diambil dari foto utama." else "Foto bulat ikut foto utama, atau atur sendiri.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -222,6 +225,13 @@ fun UbahPemeran(vm: MediaVm, isian: IsianPemeran) {
                 OutlinedButton({ vm.aturBulat(isian) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !tunggu) {
                     Ikon(R.drawable.lucide_crop, null, Modifier.size(18.dp))
                     Text("Atur foto bulat", Modifier.padding(start = 8.dp))
+                }
+            }
+            item("media") {
+                val n = remember(vm.db) { mediaTerdampak(vm.db, setOf(isian.id)) }
+                OutlinedButton({ vm.lihatKreator(isian.id) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !tunggu && !isian.berubah && n > 0) {
+                    Ikon(R.drawable.lucide_images, null, Modifier.size(18.dp))
+                    Text("Lihat $n media", Modifier.padding(start = 8.dp))
                 }
             }
             item("judul-foto") {

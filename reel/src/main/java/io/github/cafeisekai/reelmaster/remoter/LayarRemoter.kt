@@ -139,7 +139,8 @@ internal object KeadaanRemoter {
     }
 
     fun bukaFormulir(id: Int) {
-        if (formulir?.id != id) formulir = KeadaanFormulir(id)
+        // Yang dibuka sebelum unduhan selesai dimuat ulang: isi job mungkin sudah diketahui.
+        if (formulir?.id != id || formulir?.awal == true) formulir = KeadaanFormulir(id)
         tampil = Tampil.Formulir(id)
     }
 
@@ -476,6 +477,8 @@ private fun KartuJob(job: Job, laju: Long?) {
             Text(listOfNotNull("${Math.round(bagian * 100)}%", kecepatan).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
         }
         if (u.catatan.isNotEmpty()) Redup(u.catatan)
+        if (job.formulirAwal == true) Redup("Formulir sudah diisi, lanjut otomatis setelah diunduh")
+        job.catatan?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         val opsi = keteranganOpsi(job)
         if (opsi.isNotEmpty()) Redup(opsi)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -483,7 +486,9 @@ private fun KartuJob(job: Job, laju: Long?) {
             when (u.aksi) {
                 Aksi.FORMULIR -> Button({ KeadaanRemoter.buka(job) }, ukuran) { Text("Isi formulir") }
                 Aksi.SANDI -> Button({ KeadaanRemoter.buka(job) }, ukuran) { Text("Isi sandi") }
-                null -> {}
+                null -> if (job.formulirAwal != null) OutlinedButton({ KeadaanRemoter.bukaFormulir(job.id) }, ukuran) {
+                    Text(if (job.formulirAwal) "Ubah formulir" else "Isi formulir")
+                }
             }
             for (t in tombolJob(job)) {
                 if (t.aksi == "batal") TextButton({ KeadaanRemoter.batalJob = job }, ukuran) { Text(t.label, color = MaterialTheme.colorScheme.error) }

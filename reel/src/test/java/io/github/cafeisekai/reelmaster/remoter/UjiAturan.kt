@@ -18,6 +18,24 @@ class UjiAturan {
     }
 
     @Test
+    fun formulir_lebih_awal() {
+        val jobs = bacaJobs(org.json.JSONObject("""{"jobs":[{"id":1,"stage":"periksa","status":"antre","formulir_awal":false},
+            {"id":2,"stage":"unduh","status":"jalan","formulir_awal":true},{"id":3,"stage":"olah","status":"jalan","catatan":"1 file tidak ikut"}]}"""))
+        assertEquals(listOf(false, true, null), jobs.map { it.formulirAwal })
+        assertEquals(listOf(null, null, "1 file tidak ikut"), jobs.map { it.catatan })
+        assertEquals(listOf(Kelompok.ENCODE), jobs.map(::kelompok).distinct())
+        assertNull(uraikan(jobs[0]).aksi)
+        // Gangguan sementara dicoba lagi sendiri: pemakai tidak perlu dipanggil.
+        val tunda = Job(4, "formulir", "menunggu", "Menyusun formulir: Daftar nama tidak bisa diambil. Dicoba lagi otomatis", timer = true)
+        assertNull(uraikan(tunda).aksi)
+        assertNull(kejadian(tunda))
+        assertEquals(Kelompok.ENCODE, kelompok(tunda))
+        val salah = uraikan(Job(4, "formulir", "menunggu", "Formulir perlu diperiksa: Nama sudah digunakan: A.mp4: reelctl isi 4"))
+        assertEquals("Formulir perlu diperiksa: Nama sudah digunakan: A.mp4. Ketuk untuk memperbaikinya", salah.catatan)
+        assertEquals(Aksi.FORMULIR, salah.aksi)
+    }
+
+    @Test
     fun sandi_label_dan_nama() {
         val u = uraikan(Job(1, "ekstrak", "menunggu", "Sandi arsip diperlukan: x", src = listOf("https://a/b.rar")))
         assertEquals(Aksi.SANDI, u.aksi)
