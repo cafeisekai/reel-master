@@ -59,6 +59,18 @@ class Jaringan(private val setelan: Setelan, private val brankas: Brankas) {
     suspend fun worker(jalur: String, badan: JSONObject? = null): JSONObject =
         minta(permintaan(worker + jalur, badan?.badanJson(), denganKunci = badan != null))
 
+    /** Berkas kecil dari Worker (foto), terbuka tanpa kunci. */
+    suspend fun unduhWorker(jalur: String): ByteArray = withContext(Dispatchers.IO) {
+        klien.newCall(Request.Builder().url(worker + jalur).build()).tunggu().use { res ->
+            if (!res.isSuccessful) throw GalatServer(res.code, pesan(res.code, JSONObject()))
+            res.body.bytes()
+        }
+    }
+
+    /** Worker dengan metode dan badan mentah (unggahan foto). */
+    suspend fun workerMentah(metode: String, jalur: String, badan: RequestBody): JSONObject =
+        minta(permintaan(worker + jalur, badan, denganKunci = true, metode = metode))
+
     /** Mesin VPS. Tanpa [badan] = GET. */
     suspend fun vps(jalur: String, badan: JSONObject? = null): JSONObject =
         minta(permintaan(vps + jalur, badan?.badanJson(), denganKunci = true))

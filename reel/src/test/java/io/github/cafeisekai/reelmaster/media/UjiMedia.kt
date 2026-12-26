@@ -61,6 +61,9 @@ class UjiMedia : UjiLayar() {
     /** (jalur, badan) tiap POST. */
     private val kiriman = Collections.synchronizedList(mutableListOf<Pair<String, JSONObject>>())
     @Volatile private var luring = false
+    private val unggahan = Collections.synchronizedList(mutableListOf<Triple<String, String, ByteArray>>())
+    @Volatile private var gagalPut = 0
+    @Volatile private var orang = "null"
     @Volatile private var balasPost: (String, JSONObject) -> Pair<Int, String> = { jalur, b ->
         200 to if (jalur == "/v1/creator") """{"media":12,"dry":${b.optBoolean("dry")}}""" else "{}"
     }
@@ -77,7 +80,7 @@ class UjiMedia : UjiLayar() {
         isi += """{"t":"folder","id":"f2","parent_id":"","name":"Arsip Lama"}"""
         isi += """{"t":"folder","id":"f3","parent_id":"f1","name":"Pantai"}"""
         listOf("country" to "Indonesia", "actor" to "Studio Contoh", "actor" to "Kreator Dua", "character" to "Tokoh A", "tag" to "pantai", "tag" to "malam")
-            .forEachIndexed { i, (jenis, nama) -> isi += """{"t":"label","id":${i + 1},"type":"$jenis","name":"$nama","avatar":${if (i == 1) "\"0011223344556677\"" else "null"}}""" }
+            .forEachIndexed { i, (jenis, nama) -> isi += """{"t":"label","id":${i + 1},"type":"$jenis","name":"$nama","avatar":${if (i == 1) "\"0011223344556677\"" else "null"},"person":${if (jenis == "character") orang else "null"}}""" }
         val nama = listOf("Contoh Klip 2.mp4", "Contoh Klip 10.mp4", "Matahari terbenam.jpg", "Rekaman panjang sekali dengan judul yang tidak muat satu baris.mp4", "Gerak.gif", "Taman kota.jpg")
         val label = listOf("1,2,5", "2,5", "1", "3,4", "6", "")
         nama.forEachIndexed { i, n ->
@@ -103,6 +106,11 @@ class UjiMedia : UjiLayar() {
                     kiriman += jalur to badan
                     val (kode, isi) = balasPost(jalur, badan)
                     return MockResponse(code = kode, body = isi)
+                }
+                if (request.method == "PUT") {
+                    val b = request.body!!.toByteArray()
+                    unggahan += Triple(jalur, request.headers["Content-Type"].orEmpty(), b)
+                    return MockResponse(code = if (gagalPut-- > 0) 500 else 200, body = "{}")
                 }
                 if (jalur == "/v1/sync") return if (luring) MockResponse(code = 500, body = "{}") else MockResponse(body = data())
                 val n = Regex("\\d+").find(jalur.substringAfterLast('/').ifEmpty { "0" })?.value?.toIntOrNull() ?: 1
@@ -506,6 +514,144 @@ class UjiMedia : UjiLayar() {
         assertEquals("delete", kiriman[1].second.getString("action"))
         assertEquals(false, kiriman[1].second.has("dry"))
         assertEquals(setOf(2, 3), kiriman[1].second.getJSONArray("ids").let { setOf(it.getInt(0), it.getInt(1)) })
+    }
+
+    @Test
+    fun tag_manager_hapus_ganti_jenis_dan_server_lama() {
+        balasPost = { jalur, b -> if (jalur == "/v1/labels") 200 to """{"media":2,"dry":${b.optBoolean("dry")}}""" else 500 to "{}" }
+        muat()
+        ket("Menu").performClick()
+        teks("Tag Manager").performClick()
+        teks("2 tag").assertExists()
+        teks("Studio Contoh").assertDoesNotExist()
+        jeda()
+        potret("media_tag")
+        ket("Menu pantai").performClick()
+        teks("Ganti foto").assertDoesNotExist()
+        teks("Hapus").performClick()
+        tungguTeks("Label ini hilang dari semua media. 2 media yang terdampak tetap ada")
+        potretSemua("media_tag_hapus")
+        teks("Hapus").performClick()
+        tunggu { kiriman.size == 2 && !vm.sibuk }
+        assertTrue(kiriman.all { (jalur, b) -> jalur == "/v1/labels" && b.getString("type") == "tag" && b.getJSONArray("ids").getInt(0) == 5 })
+        assertEquals(listOf(true, false), kiriman.map { it.second.has("dry") })
+
+        kiriman.clear()
+        teks("Pemeran").assertDoesNotExist()
+        teks("Negara").performClick()
+        layar.runOnUiThread { vm.gantiNamaKreator(1, "Inggris") }
+        tunggu { kiriman.size == 1 && !vm.sibuk }
+        assertEquals("country", kiriman[0].second.getString("type"))
+        // Ketuk = lihat medianya, lalu kembali ke layar ini.
+        teks("Indonesia").performClick()
+        teks("2 media").assertExists()
+        ket("Kembali").performClick()
+        teks("Tag Manager").assertExists()
+
+        balasPost = { _, _ -> 404 to """{"error":"Alamat tidak ada"}""" }
+        ket("Menu Indonesia").performClick()
+        teks("Hapus").performClick()
+        tungguTeks("Server perlu diperbarui supaya label ini bisa diubah.")
+    }
+
+    /** PNG transparan 1500x2400: kotak merah di tengah. */
+    private fun fotoPng(): android.net.Uri {
+        val g = Bitmap.createBitmap(1500, 2400, Bitmap.Config.ARGB_8888)
+        Canvas(g).drawOval(300f, 200f, 1200f, 2200f, Paint().apply { color = 0xffb56576.toInt() })
+        val f = File(Reel.app.filesDir, "pilihan.png")
+        f.outputStream().use { g.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return android.net.Uri.fromFile(f)
+    }
+
+    @Test
+    fun pemeran_bio_alias_dan_foto_disimpan() {
+        orang = """{"bio":"Bio lama","alias":["Lala"],"photos":[{"id":"00000000000000a1","w":800,"h":1200,"size":900000}]}"""
+        muat()
+        ket("Menu").performClick()
+        teks("Pemeran Manager").performClick()
+        layar.runOnUiThread { vm.cariKreator = "lala" }
+        teks("Tokoh A").assertExists() // ketemu lewat nama lain
+        jeda()
+        potret("media_pemeran")
+        teks("Tokoh A").performClick()
+        val isian = (vm.tempat as Tempat.UbahPemeran).isian
+        assertEquals(false, isian.berubah)
+        val asli = File(fotoPng().path!!).readBytes()
+        layar.runOnUiThread { vm.tambahFoto(isian, fotoPng()) }
+        tunggu { isian.foto.size == 2 && isian.kerja == null }
+        assertEquals(1500 to 2400, isian.foto[1].let { it.lebar to it.tinggi })
+        val siap = isian.siap[isian.foto[1].id]!!
+        for ((ukuran, sisi) in listOf("sedang" to 1280, "kecil" to 480)) {
+            val b = android.graphics.BitmapFactory.decodeFile(siap.berkas[ukuran]!!.path)
+            assertEquals(sisi, b.height)
+            assertEquals("transparansi $ukuran", 0, b.getPixel(2, 2) ushr 24)
+        }
+        // Foto baru dijadikan utama lewat seret, lalu keluar tanpa menyimpan ditanya dulu.
+        layar.runOnUiThread {
+            isian.foto = isian.foto.reversed()
+            isian.bio = " Bio baru\nbaris dua "
+            isian.teksAlias = "Lala, lili, LALA, Tokoh A,"
+        }
+        jeda()
+        potret("media_pemeran_ubah")
+        ket("Kembali").performClick()
+        teks("Buang perubahan?").assertExists()
+        teks("Batal").performClick()
+
+        // Unggahan pertama putus: isian tetap ada, dan yang sudah terkirim tidak diulang.
+        layar.runOnUiThread { vm.simpanPemeran(isian) }
+        tunggu { kiriman.size == 2 && !vm.sibuk }
+        assertEquals(listOf("sedang", "kecil", "asli"), unggahan.map { it.first.substringAfterLast('/') })
+        assertEquals(listOf("image/webp", "image/webp", "image/png"), unggahan.map { it.second })
+        assertTrue(asli.contentEquals(unggahan[2].third))
+        val (jalur, b) = kiriman[0]
+        assertEquals("/v1/person", jalur)
+        assertEquals("Bio baru\nbaris dua", b.getString("bio"))
+        assertEquals("""["Lala","lili"]""", b.getJSONArray("alias").toString())
+        assertEquals(listOf(isian.foto[0].id, "00000000000000a1"), b.getJSONArray("photos").let { p -> listOf(0, 1).map { p.getJSONObject(it).getString("id") } })
+        val bulat = java.util.Base64.getDecoder().decode(kiriman[1].second.getString("data"))
+        assertEquals("/v1/avatar", kiriman[1].first)
+        assertEquals("image/webp", jenisGambar(bulat))
+        assertTrue(bulat.size < MAKS_FOTO)
+        assertEquals(Tempat.Pemeran, vm.tempat)
+    }
+
+    @Test
+    fun pemeran_unggahan_putus_dilanjutkan_dan_server_lama() {
+        muat()
+        layar.runOnUiThread { vm.bukaPengelola(Tempat.Pemeran); vm.ubahPemeran(4) }
+        val isian = (vm.tempat as Tempat.UbahPemeran).isian
+        layar.runOnUiThread { vm.tambahFoto(isian, fotoPng()) }
+        tunggu { isian.foto.size == 1 && isian.kerja == null }
+        gagalPut = 1
+        layar.runOnUiThread { vm.simpanPemeran(isian) }
+        tunggu { unggahan.size == 1 && !vm.sibuk }
+        assertEquals(0, kiriman.size)
+        assertTrue(vm.tempat is Tempat.UbahPemeran)
+        balasPost = { _, _ -> 404 to """{"error":"Alamat tidak ada"}""" }
+        layar.runOnUiThread { vm.simpanPemeran(isian) }
+        tungguTeks("Server perlu diperbarui supaya bio dan foto pemeran bisa disimpan.")
+        tunggu { !vm.sibuk }
+        assertEquals(4, unggahan.size)
+        balasPost = { _, _ -> 200 to "{}" }
+        layar.runOnUiThread { vm.simpanPemeran(isian) }
+        tunggu { vm.tempat == Tempat.Pemeran && !vm.sibuk }
+        assertEquals("yang sudah terkirim tidak diulang", 4, unggahan.size)
+
+        // Potongan bulat buatan sendiri tidak ditimpa saat menyimpan.
+        layar.runOnUiThread { vm.ubahPemeran(4) }
+        val lagi = (vm.tempat as Tempat.UbahPemeran).isian
+        layar.runOnUiThread { vm.tambahFoto(lagi, fotoPng()) }
+        tunggu { lagi.foto.size == 1 && lagi.kerja == null }
+        kiriman.clear()
+        layar.runOnUiThread { vm.aturBulat(lagi) }
+        tunggu { vm.tempat is Tempat.Potong }
+        layar.waitForIdle()
+        teks("Simpan foto").performScrollTo().performClick()
+        tunggu { vm.tempat is Tempat.UbahPemeran && !vm.sibuk }
+        layar.runOnUiThread { vm.simpanPemeran(lagi) }
+        tunggu { vm.tempat == Tempat.Pemeran && !vm.sibuk }
+        assertEquals(listOf("/v1/avatar", "/v1/person"), kiriman.map { it.first })
     }
 
     @Test

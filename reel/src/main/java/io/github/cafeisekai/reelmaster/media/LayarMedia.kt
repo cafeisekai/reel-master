@@ -86,7 +86,7 @@ fun LayarMedia(saatPilihLokasi: () -> Unit) {
     }
     val tempat = vm.tempat
     val penampil = vm.tonton != null && tempat == Tempat.Daftar && vm.adaKunci
-    val sembunyi = penampil || vm.pilih.isNotEmpty() || vm.pilihKreator.isNotEmpty() || tempat is Tempat.Potong
+    val sembunyi = penampil || vm.pilih.isNotEmpty() || vm.pilihKreator.isNotEmpty() || tempat is Tempat.Potong || tempat is Tempat.UbahPemeran
     if (sembunyi) DisposableEffect(Unit) {
         Reel.kemudi.sembunyikanBilah = true
         onDispose { Reel.kemudi.sembunyikanBilah = false }
@@ -102,6 +102,9 @@ fun LayarMedia(saatPilihLokasi: () -> Unit) {
                 )
             }
             tempat == Tempat.Kreator -> KreatorManager(vm)
+            tempat == Tempat.Tag -> KreatorManager(vm, vm.jenisTag)
+            tempat == Tempat.Pemeran -> KreatorManager(vm, "character")
+            tempat is Tempat.UbahPemeran -> UbahPemeran(vm, tempat.isian)
             tempat is Tempat.Potong -> PotongFoto(vm, tempat)
             // Penampil menutup daftar; daftar tidak digambar di belakangnya.
             penampil -> Penampil(vm, isi.media)
@@ -118,11 +121,7 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
     val memilih = vm.pilih.isNotEmpty()
     val folder = db.folder[vm.folder]
     val kreatorSaja = vm.dariKreator && vm.saring.label.isNotEmpty()
-    fun keKreator() {
-        vm.saring = Saring()
-        vm.dariKreator = false
-        vm.tempat = Tempat.Kreator
-    }
+    fun keKreator() = vm.kembaliKePengelola()
 
     // Yang terakhir dipasang ditangani lebih dulu: pilihan, lalu pencarian, lalu naik folder.
     BackHandler(folder != null) { vm.bukaFolder(folder?.induk.orEmpty()) }
@@ -200,9 +199,11 @@ private fun MenuTitik(vm: MediaVm, pilihSemua: () -> Unit, adaMedia: Boolean) = 
             f()
         }
         DropdownMenuItem(
-            { Text("Kreator Manager") }, tutupLalu { vm.tempat = Tempat.Kreator; vm.dariKreator = false },
+            { Text("Kreator Manager") }, tutupLalu { vm.bukaPengelola(Tempat.Kreator) },
             leadingIcon = { Ikon(R.drawable.lucide_users, null) },
         )
+        DropdownMenuItem({ Text("Pemeran Manager") }, tutupLalu { vm.bukaPengelola(Tempat.Pemeran) }, leadingIcon = { Ikon(R.drawable.lucide_user_round, null) })
+        DropdownMenuItem({ Text("Tag Manager") }, tutupLalu { vm.bukaPengelola(Tempat.Tag) }, leadingIcon = { Ikon(R.drawable.lucide_tags, null) })
         DropdownMenuItem({ Text("Pilih semua") }, tutupLalu(pilihSemua), leadingIcon = { Ikon(R.drawable.lucide_check_check, null) }, enabled = adaMedia)
         DropdownMenuItem(
             { Text(if (vm.kisi) "Tampilan daftar" else "Tampilan kisi") }, tutupLalu { vm.gantiKisi(!vm.kisi) },

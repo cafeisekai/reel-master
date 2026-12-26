@@ -87,18 +87,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun alamatAvatar(id: Int, hash: String?) = hash?.let { "${Reel.jaringan.worker}/v1/avatar/$id/$it" }
+internal fun alamatAvatar(id: Int, hash: String?) = hash?.let { "${Reel.jaringan.worker}/v1/avatar/$id/$it" }
 
 @Composable
-private fun Foto(id: Int, hash: String?) =
+internal fun Foto(id: Int, hash: String?) =
     GambarKecil(alamatAvatar(id, hash), R.drawable.lucide_user_round, Modifier.size(48.dp).clip(CircleShape))
 
+/** Kreator Manager, Pemeran Manager, atau Tag Manager (tag dan negara, tanpa foto). */
 @Composable
-fun KreatorManager(vm: MediaVm) {
+fun KreatorManager(vm: MediaVm, jenis: String = "actor") {
+    val sebut = sebutan(jenis)
+    val kreator = jenis == "actor"
+    val pemeran = jenis == "character"
     val konteks = LocalContext.current
     val lingkup = rememberCoroutineScope()
     val memilih = vm.pilihKreator.isNotEmpty()
-    val daftar = remember(vm.db, vm.cariKreator, vm.urutJumlah) { daftarKreator(vm.db, vm.cariKreator, vm.urutJumlah) }
+    val daftar = remember(vm.db, vm.cariKreator, vm.urutJumlah, jenis) { daftarKreator(vm.db, vm.cariKreator, vm.urutJumlah, jenis) }
     val pemilihFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val id = vm.fotoUntuk
         vm.fotoUntuk = null
@@ -117,8 +121,8 @@ fun KreatorManager(vm: MediaVm) {
     BackHandler(memilih) { vm.pilihKreator = emptySet() }
 
     LayarReel(
-        "Kreator",
-        keterangan = "${daftar.size} kreator",
+        if (kreator) "Kreator" else if (pemeran) "Pemeran Manager" else "Tag Manager",
+        keterangan = "${daftar.size} $sebut",
         saatKembali = { vm.tempat = Tempat.Daftar },
         bilah = if (memilih) ({
             TopAppBar(
@@ -127,13 +131,19 @@ fun KreatorManager(vm: MediaVm) {
                 title = { Text("${vm.pilihKreator.size} dipilih", maxLines = 1) },
                 actions = {
                     TombolIkon(R.drawable.lucide_check_check, "Pilih semua") { vm.pilihKreator = vm.pilihKreator + daftar.map { it.id } }
-                    TombolIkon(R.drawable.lucide_trash_2, "Hapus kreator") { vm.siapHapusKreator(vm.pilihKreator.toList()) }
+                    TombolIkon(R.drawable.lucide_trash_2, "Hapus $sebut") { vm.siapHapusKreator(vm.pilihKreator.toList()) }
                 },
             )
         }) else null,
         bawahJudul = {
             Column {
-                KotakCari(vm.cariKreator, "Cari kreator") { vm.cariKreator = it }
+                KotakCari(vm.cariKreator, "Cari $sebut") { vm.cariKreator = it }
+                if (!kreator && !pemeran) Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Kreator dan pemeran punya layar sendiri.
+                    for ((j, teks) in JENIS_LABEL.filter { it.first != "actor" && it.first != "character" }.reversed()) {
+                        FilterChip(selected = jenis == j, onClick = { vm.pilihKreator = emptySet(); vm.jenisTag = j }, label = { Text(teks) })
+                    }
+                }
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((jumlah, teks) in listOf(false to "Urut nama", true to "Urut jumlah media")) {
                         FilterChip(selected = vm.urutJumlah == jumlah, onClick = { vm.urutJumlah = jumlah }, label = { Text(teks) })
@@ -154,8 +164,8 @@ fun KreatorManager(vm: MediaVm) {
                 if (daftar.isEmpty()) item {
                     Box(Modifier.fillParentMaxSize()) {
                         Kosong(
-                            R.drawable.lucide_users, if (vm.cariKreator.isEmpty()) "Belum ada kreator" else "Tidak ditemukan",
-                            if (vm.cariKreator.isEmpty()) "Tambahkan label Kreator ke media, lalu muncul di sini." else "Coba nama lain.",
+                            if (kreator) R.drawable.lucide_users else if (pemeran) R.drawable.lucide_user_round else R.drawable.lucide_tags, if (vm.cariKreator.isEmpty()) "Belum ada $sebut" else "Tidak ditemukan",
+                            if (vm.cariKreator.isEmpty()) "Tambahkan label ${sebut.replaceFirstChar(Char::uppercase)} ke media, lalu muncul di sini." else "Coba nama lain.",
                         )
                     }
                 }
@@ -165,10 +175,10 @@ fun KreatorManager(vm: MediaVm) {
                         vm.pilihKreator = if (dipilih) vm.pilihKreator - c.id else vm.pilihKreator + c.id
                     }
                     BarisKartu(
-                        c.nama, i, daftar.size, keterangan = "${c.jumlah} media", depan = { Foto(c.id, c.avatar) }, terpilih = dipilih,
-                        belakang = { if (memilih) TandaPilih(dipilih) else MenuKreator(vm, c) { pilihFoto(c.id) } },
+                        c.nama, i, daftar.size, keterangan = "${c.jumlah} media", depan = if (kreator || pemeran) ({ Foto(c.id, c.avatar) }) else null, terpilih = dipilih,
+                        belakang = { if (memilih) TandaPilih(dipilih) else MenuKreator(vm, c, if (kreator) ({ pilihFoto(c.id) }) else null, pemeran) },
                         saatTahan = ::tekan,
-                    ) { if (memilih) tekan() else vm.lihatKreator(c.id) }
+                    ) { if (memilih) tekan() else if (pemeran) vm.ubahPemeran(c.id) else vm.lihatKreator(c.id) }
                 }
             }
         }
@@ -176,15 +186,16 @@ fun KreatorManager(vm: MediaVm) {
 }
 
 @Composable
-private fun MenuKreator(vm: MediaVm, c: Kreator, gantiFoto: () -> Unit) = Box {
+private fun MenuKreator(vm: MediaVm, c: Kreator, gantiFoto: (() -> Unit)?, pemeran: Boolean) = Box {
     var terbuka by remember { mutableStateOf(false) }
     TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu ${c.nama}") { terbuka = true }
     DropdownMenu(terbuka, onDismissRequest = { terbuka = false }) {
         @Composable
         fun butir(ikon: Int, teks: String, aksi: () -> Unit) =
             DropdownMenuItem({ Text(teks) }, { terbuka = false; aksi() }, leadingIcon = { Ikon(ikon, null) })
-        butir(R.drawable.lucide_camera, "Ganti foto", gantiFoto)
-        if (c.avatar != null) butir(R.drawable.lucide_image_off, "Hapus foto") { vm.buka(Jendela.HapusFoto(c.id)) }
+        if (gantiFoto != null) butir(R.drawable.lucide_camera, "Ganti foto", gantiFoto)
+        if (pemeran) butir(R.drawable.lucide_images, "Lihat media") { vm.lihatKreator(c.id) }
+        if (gantiFoto != null && c.avatar != null) butir(R.drawable.lucide_image_off, "Hapus foto") { vm.buka(Jendela.HapusFoto(c.id)) }
         butir(R.drawable.lucide_pencil, "Ganti nama") { vm.buka(Jendela.NamaKreator(c.id)) }
         butir(R.drawable.lucide_git_merge, "Gabungkan") { vm.buka(Jendela.PilihGabung(c.id)) }
         butir(R.drawable.lucide_trash_2, "Hapus") { vm.siapHapusKreator(listOf(c.id)) }
@@ -199,21 +210,21 @@ fun JendelaKreator(vm: MediaVm, j: Jendela) {
     when (j) {
         is Jendela.NamaKreator -> db.label[j.id]?.let { l ->
             DialogTeks(
-                "Ganti nama kreator", awal = l.nama, galat = galat, sibuk = vm.sibuk, periksa = ::periksaNama, saatTutup = vm::tutup,
+                "Ganti nama ${sebutan(l.jenis)}", awal = l.nama, galat = galat, sibuk = vm.sibuk, periksa = ::periksaNama, saatTutup = vm::tutup,
             ) { vm.gantiNamaKreator(l.id, it) }
         }
         is Jendela.PilihGabung -> db.label[j.id]?.let { asal ->
             Lembar("Gabungkan \"${asal.nama}\" ke", vm::tutup) {
                 var cari by rememberSaveable { mutableStateOf("") }
-                val tujuan = daftarKreator(db, cari).filter { it.id != j.id }
-                KotakCari(cari, "Cari kreator", Modifier.padding(horizontal = 16.dp)) { cari = it }
+                val tujuan = daftarKreator(db, cari, jenis = asal.jenis).filter { it.id != j.id }
+                KotakCari(cari, "Cari ${sebutan(asal.jenis)}", Modifier.padding(horizontal = 16.dp)) { cari = it }
                 LazyColumn(
                     Modifier.weight(1f, fill = false), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
-                    if (tujuan.isEmpty()) item { Text("Tidak ada kreator lain yang cocok.", Modifier.padding(8.dp)) }
+                    if (tujuan.isEmpty()) item { Text("Tidak ada ${sebutan(asal.jenis)} lain yang cocok.", Modifier.padding(8.dp)) }
                     itemsIndexed(tujuan, key = { _, c -> c.id }) { i, c ->
-                        BarisKartu(c.nama, i, tujuan.size, keterangan = "${c.jumlah} media", depan = { Foto(c.id, c.avatar) }) {
+                        BarisKartu(c.nama, i, tujuan.size, keterangan = "${c.jumlah} media", depan = if (asal.jenis == "actor" || asal.jenis == "character") ({ Foto(c.id, c.avatar) }) else null) {
                             vm.siapGabung(j.id, c.id)
                         }
                     }
@@ -224,11 +235,16 @@ fun JendelaKreator(vm: MediaVm, j: Jendela) {
             val asal = db.label[j.id]?.nama ?: return
             val ke = db.label[j.ke]?.nama ?: return
             val belum = j.media == null
+            val jenis = db.label[j.id]?.jenis
             DialogYakin(
-                "Gabungkan kreator?",
+                "Gabungkan ${sebutan(jenis)}?",
                 when {
-                    !belum -> "${j.media} media pindah dari \"$asal\" ke \"$ke\", lalu \"$asal\" dihapus. Foto \"$ke\" dipakai, " +
-                        "atau foto \"$asal\" bila belum punya. Tidak bisa dibatalkan." + akhiran()
+                    !belum -> "${j.media} media pindah dari \"$asal\" ke \"$ke\", lalu \"$asal\" dihapus. " +
+                        when (jenis) {
+                            "actor" -> "Foto \"$ke\" dipakai, atau foto \"$asal\" bila belum punya. "
+                            "character" -> "Isi \"$ke\" didahulukan, foto digabung sampai $MAKS_FOTO_ORANG, dan \"$asal\" jadi nama lain. "
+                            else -> ""
+                        } + "Tidak bisa dibatalkan." + akhiran()
                     galat != null -> galat
                     else -> "Menghitung media…"
                 },
@@ -237,12 +253,17 @@ fun JendelaKreator(vm: MediaVm, j: Jendela) {
             ) { if (belum) vm.siapGabung(j.id, j.ke) else vm.gabung(j.id, j.ke) }
         }
         is Jendela.HapusKreator -> {
-            val judul = if (j.ids.size == 1) "Hapus \"${db.label[j.ids[0]]?.nama.orEmpty()}\"?" else "Hapus ${j.ids.size} kreator?"
+            val jenis = db.label[j.ids.firstOrNull()]?.jenis
+            val judul = if (j.ids.size == 1) "Hapus \"${db.label[j.ids[0]]?.nama.orEmpty()}\"?" else "Hapus ${j.ids.size} ${sebutan(jenis)}?"
             val belum = j.media == null
             DialogYakin(
                 judul,
                 when {
-                    !belum -> "Label dan foto kreator hilang. ${j.media} media yang terdampak tetap ada. Tidak bisa dibatalkan." + akhiran()
+                    !belum -> when (jenis) {
+                        "actor" -> "Label dan foto kreator hilang."
+                        "character" -> "Label, bio, dan foto pemeran hilang."
+                        else -> "Label ini hilang dari semua media."
+                    } + " ${j.media} media yang terdampak tetap ada. Tidak bisa dibatalkan." + akhiran()
                     galat != null -> galat
                     else -> "Menghitung media…"
                 },
@@ -253,21 +274,25 @@ fun JendelaKreator(vm: MediaVm, j: Jendela) {
         is Jendela.HapusFoto -> DialogYakin(
             "Hapus foto?", "Foto ${db.label[j.id]?.nama.orEmpty()} dihapus." + akhiran(), "Hapus", bahaya = true, sibuk = vm.sibuk, saatTutup = vm::tutup,
         ) { vm.kirimFoto(j.id, null) }
+        is Jendela.BuangIsian -> DialogYakin(
+            "Buang perubahan?", "Perubahan pada pemeran ini belum disimpan.", "Buang", bahaya = true, saatTutup = vm::tutup,
+        ) { vm.tutup(); vm.tempat = Tempat.Pemeran }
         else -> {}
     }
 }
 
 // ---- Potong foto ----
 
-private const val SISI_MAKS = 2048
+internal const val SISI_MAKS = 2048
 
-/** Membaca gambar dari HP, diperkecil, dengan arah sesuai EXIF. */
-private fun bacaGambar(k: android.content.Context, uri: Uri): Bitmap {
+/** Membaca gambar dari HP, diperkecil sampai [maks], dengan arah sesuai EXIF. [saatUkur] menerima lebar dan tinggi aslinya. */
+internal fun bacaGambar(k: android.content.Context, uri: Uri, maks: Int = SISI_MAKS, saatUkur: (Int, Int) -> Unit = { _, _ -> }): Bitmap {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(k.contentResolver, uri)) { d, info, _ ->
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            saatUkur(info.size.width, info.size.height)
             val besar = maxOf(info.size.width, info.size.height)
-            if (besar > SISI_MAKS) d.setTargetSize(maxOf(1, info.size.width * SISI_MAKS / besar), maxOf(1, info.size.height * SISI_MAKS / besar))
+            if (besar > maks) d.setTargetSize(maxOf(1, info.size.width * maks / besar), maxOf(1, info.size.height * maks / besar))
         }
     }
     fun buka() = checkNotNull(k.contentResolver.openInputStream(uri))
@@ -275,29 +300,31 @@ private fun bacaGambar(k: android.content.Context, uri: Uri): Bitmap {
     buka().use { BitmapFactory.decodeStream(it, null, ukur) }
     val opsi = BitmapFactory.Options().apply {
         inSampleSize = 1
-        while (maxOf(ukur.outWidth, ukur.outHeight) / inSampleSize > SISI_MAKS) inSampleSize *= 2
+        while (maxOf(ukur.outWidth, ukur.outHeight) / inSampleSize > maks) inSampleSize *= 2
     }
     val b = checkNotNull(buka().use { BitmapFactory.decodeStream(it, null, opsi) })
     val derajat = when (buka().use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }) {
         ExifInterface.ORIENTATION_ROTATE_90 -> 90f
         ExifInterface.ORIENTATION_ROTATE_180 -> 180f
         ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-        else -> return b
+        else -> 0f
     }
+    if (derajat % 180 == 0f) saatUkur(ukur.outWidth, ukur.outHeight) else saatUkur(ukur.outHeight, ukur.outWidth)
+    if (derajat == 0f) return b
     return Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(derajat) }, true)
 }
 
-/** Potong sesuai [kotak], jadikan JPEG 256x256 di bawah batas server. */
-fun jpegFoto(gambar: Bitmap, kotak: Kotak): ByteArray {
+/** Potong sesuai [kotak], jadikan 256x256 di bawah batas server: JPEG, atau WebP bila [bening] dipertahankan. */
+fun fotoBulat(gambar: Bitmap, kotak: Kotak, bening: Boolean = false): ByteArray {
     val hasil = Bitmap.createBitmap(SISI_FOTO, SISI_FOTO, Bitmap.Config.ARGB_8888)
     Canvas(hasil).apply {
-        drawColor(android.graphics.Color.WHITE)
+        if (!bening) drawColor(android.graphics.Color.WHITE)
         drawBitmap(
             gambar, Rect(kotak.kiri, kotak.atas, kotak.kiri + kotak.sisi, kotak.atas + kotak.sisi),
             RectF(0f, 0f, SISI_FOTO.toFloat(), SISI_FOTO.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG),
         )
     }
-    return kecilkan { mutu -> ByteArrayOutputStream().also { hasil.compress(Bitmap.CompressFormat.JPEG, mutu, it) }.toByteArray() }
+    return kecilkan { mutu -> ByteArrayOutputStream().also { hasil.compress(if (bening) WEBP else Bitmap.CompressFormat.JPEG, mutu, it) }.toByteArray() }
 }
 
 @Composable
@@ -307,7 +334,7 @@ fun PotongFoto(vm: MediaVm, t: Tempat.Potong) {
     var bingkai by remember { mutableStateOf(0f) }
     val lingkup = rememberCoroutineScope()
     fun batal() {
-        if (!vm.sibuk) vm.tempat = Tempat.Kreator
+        if (!vm.sibuk) vm.tempat = t.kembali
     }
     BackHandler { batal() }
     LayarReel("Potong foto", keterangan = vm.db.label[t.id]?.nama, saatKembali = ::batal) { sela ->
@@ -333,7 +360,7 @@ fun PotongFoto(vm: MediaVm, t: Tempat.Potong) {
                                     Paint(Paint.FILTER_BITMAP_FLAG),
                                 )
                             }
-                            // Gelapkan di luar lingkaran: foto kreator ditampilkan bulat.
+                            // Gelapkan di luar lingkaran: fotonya ditampilkan bulat.
                             val luar = Path().apply {
                                 addRect(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, Size(size.width, size.height)))
                                 addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, Size(size.width, size.height)))
@@ -348,7 +375,7 @@ fun PotongFoto(vm: MediaVm, t: Tempat.Potong) {
                 onClick = {
                     val k = potongan.kotak(g.width, g.height, bingkai)
                     lingkup.launch {
-                        val jpeg = withContext(Dispatchers.Default) { runCatching { jpegFoto(g, k) } }
+                        val jpeg = withContext(Dispatchers.Default) { runCatching { fotoBulat(g, k, bening = t.kembali != Tempat.Kreator && g.hasAlpha()) } }
                         jpeg.onSuccess { vm.kirimFoto(t.id, it) }.onFailure { vm.tampilkan(it.message ?: "Gambar tidak bisa dipakai") }
                     }
                 },

@@ -102,6 +102,9 @@ data class BarisLabel(val jenis: String, val nama: String, val awal: Keadaan) {
     val kunci get() = kunciLabel(jenis, nama)
 }
 
+/** "kreator", "tag", ...: untuk disebut di tengah kalimat. */
+fun sebutan(jenis: String?) = JENIS_LABEL.firstOrNull { it.first == jenis }?.second?.lowercase() ?: "label"
+
 /** Semua label beserta keadaannya pada media terpilih. */
 fun barisLabel(db: Db, ids: Collection<String>): List<BarisLabel> {
     val jumlah = HashMap<Int, Int>()
@@ -133,18 +136,37 @@ fun perubahanLabel(baris: List<BarisLabel>, dipilih: Map<String, Keadaan>): Peru
 
 data class Kreator(val id: Int, val nama: String, val avatar: String?, val jumlah: Int)
 
-fun daftarKreator(db: Db, cari: String = "", menurutJumlah: Boolean = false): List<Kreator> {
+/** Label sejenis beserta jumlah medianya. [jenis] seperti di [JENIS_LABEL]. */
+fun daftarKreator(db: Db, cari: String = "", menurutJumlah: Boolean = false, jenis: String = "actor"): List<Kreator> {
     val jumlah = HashMap<Int, Int>()
     for (m in db.media.values) for (l in m.label) jumlah.merge(l, 1, Int::plus)
     val dicari = kunciNama(cari)
     val urutNama = Comparator<Kreator> { a, b -> bandingAlami(a.nama, b.nama) }
-    return db.label.values.filter { it.jenis == "actor" && dicari in kunciNama(it.nama) }
+    return db.label.values.filter { it.jenis == jenis && (dicari in kunciNama(it.nama) || it.orang.alias.any { a -> dicari in kunciNama(a) }) }
         .map { Kreator(it.id, it.nama, it.avatar, jumlah[it.id] ?: 0) }
         .sortedWith(if (menurutJumlah) compareByDescending<Kreator> { it.jumlah }.then(urutNama) else urutNama)
 }
 
 /** Berapa media berbeda yang memakai salah satu kreator ini. */
 fun mediaTerdampak(db: Db, ids: Set<Int>) = db.media.values.count { m -> m.label.any { it in ids } }
+
+// ---- Pemeran ----
+
+const val MAKS_BIO = 500
+const val MAKS_FOTO_ORANG = 3
+const val MAKS_ALIAS = 20
+
+/** "Lala, Lili" menjadi daftar tanpa kembaran dan tanpa [utama], sama dengan server. */
+fun bacaAlias(teks: String, utama: String): List<String> {
+    val ada = hashSetOf(kunciNama(utama))
+    return teks.split(',', '\n').map { it.trim() }.filter { kunciNama(it).isNotEmpty() && ada.add(kunciNama(it)) }
+}
+
+/** Persegi bawaan untuk foto bulat: di tengah, dan pada foto tegak dekat atas karena wajah biasanya di sana. */
+fun kotakBulat(lebar: Int, tinggi: Int): Kotak {
+    val sisi = minOf(lebar, tinggi)
+    return Kotak((lebar - sisi) / 2, minOf((tinggi - sisi) / 2, tinggi / 20), sisi)
+}
 
 // ---- Foto ----
 

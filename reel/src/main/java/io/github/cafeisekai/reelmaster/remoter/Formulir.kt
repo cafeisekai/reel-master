@@ -5,18 +5,22 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,10 +33,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
@@ -43,6 +50,7 @@ import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import io.github.cafeisekai.reelmaster.pengaturan.Halaman
 import io.github.cafeisekai.reelmaster.ui.BarisKartu
 import io.github.cafeisekai.reelmaster.ui.BarisSaklar
+import io.github.cafeisekai.reelmaster.ui.DialogTeks
 import io.github.cafeisekai.reelmaster.ui.JudulBagian
 import io.github.cafeisekai.reelmaster.ui.Kartu
 import io.github.cafeisekai.reelmaster.ui.Kosong
@@ -127,8 +135,15 @@ suspend fun muatKatalog(): Katalog {
     return Katalog(folder, label.values.groupBy({ it.first }, { it.second }).mapValues { e -> e.value.sortedWith(::bandingAlami) })
 }
 
-data class BerkasForm(val path: String, val video: Boolean, val subs: List<String>)
-data class Pratinjau(val dasar: String, val berkas: List<Pair<String, String>>, val bentrok: List<String>)
+/** [kelompok] "foto" = gambar diam, "video" = video, GIF, dan WebP bergerak; kosong dari mesin lama. */
+data class BerkasForm(val path: String, val video: Boolean, val subs: List<String>, val kelompok: String = "")
+data class NamaBaru(val path: String, val nama: String, val kelompok: String)
+
+/** [untuk] = permintaan yang dijawab, untuk mengenali pratinjau basi. */
+data class Pratinjau(val untuk: String, val berkas: List<NamaBaru>, val bentrok: List<String>)
+
+/** Pilihan untuk kiriman yang berisi foto dan video sekaligus. */
+enum class Kelompokkan(val teks: String) { PISAH("Pisah per jenis"), CAMPUR("Satu playlist campuran"), JANGAN("Jangan dikelompokkan") }
 data class Contoh(val sibuk: Boolean = false, val gambar: ImageBitmap? = null, val fontHilang: List<String> = emptyList(), val galat: String? = null)
 
 private val DIMENSI = listOf("2D", "3D", "Real")
@@ -192,6 +207,23 @@ internal class KeadaanFormulir(val id: Int) {
     /** Mesin VPS lama belum mengenal isian ini. */
     var mesinPlaylist by mutableStateOf(false)
     val bisaPlaylist get() = (berkas?.size ?: 0) > 1 && dasar.isNotBlank()
+    /** Mesin VPS lama belum bisa memisah foto dan video. */
+    var mesinPisah by mutableStateOf(false)
+    var kelompokkan by mutableStateOf(Kelompokkan.PISAH)
+    /** null = mengikuti nama dasar video. */
+    var dasarFoto by mutableStateOf<String?>(null)
+    val campuran get() = mesinPisah && berkas.orEmpty().map { it.kelompok }.toSet().size > 1
+    val pisah get() = campuran && kelompokkan == Kelompokkan.PISAH
+    val namaFoto get() = dasarFoto ?: if (dasar.isBlank()) "" else "${dasar.trim()} Foto"
+    var mesinUrutan by mutableStateOf(false)
+    /** Urutan buatan pemakai, semua path; null = urut nama file. */
+    var urutan by mutableStateOf<List<String>?>(null)
+    /** Urutan sementara selama satu baris diseret. */
+    var seretan by mutableStateOf<List<String>?>(null)
+    var nomorUntuk by mutableStateOf<String?>(null)
+    val urutanKini get() = seretan ?: urutan ?: berkas.orEmpty().map { it.path }
+    /** Catatan mesin, misalnya arsip di dalam arsip yang tidak bisa dibuka. */
+    var catatan by mutableStateOf<String?>(null)
 
     var pratinjau by mutableStateOf<Pratinjau?>(null)
     var galatNama by mutableStateOf<String?>(null)
@@ -218,14 +250,21 @@ internal class KeadaanFormulir(val id: Int) {
                 dasar = simpan.optString("base")
                 label = simpan.optJSONObject("labels")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty()
                 playlist = simpan.optBoolean("playlist", true)
+                kelompokkan = Kelompokkan.entries.firstOrNull { it.name == simpan.optString("kelompokkan") } ?: Kelompokkan.PISAH
+                dasarFoto = if (simpan.isNull("base_foto")) null else simpan.optString("base_foto") // "" = sengaja dikosongkan
                 kecepatan = simpan.optInt("kecepatan").takeIf { it > 0 }
                 subs = simpan.optJSONObject("subs")?.let { o -> o.keys().asSequence().associateWith { o.getInt(it) } }.orEmpty()
             }
             mesinPlaylist = r.optBoolean("playlist")
+            mesinPisah = r.optBoolean("pisah")
+            mesinUrutan = r.optBoolean("urutan")
+            catatan = r.teksAtauNull("catatan")
             infoKecepatan = Kecepatan.baca(r.optJSONObject("kecepatan"))
             berkas = r.optJSONArray("files").objek().map {
-                BerkasForm(it.getString("path"), it.optString("kind") == "video", it.optJSONArray("subs").teks())
+                BerkasForm(it.getString("path"), it.optString("kind") == "video", it.optJSONArray("subs").teks(), it.optString("kelompok"))
             }
+            // Isi job bisa berubah bila diunduh ulang; urutan lama lalu tidak berlaku.
+            urutan = simpan?.optJSONArray("urutan")?.teks()?.takeIf { u -> mesinUrutan && u.size == berkas!!.size && u.toSet() == berkas!!.map { it.path }.toSet() }
         } catch (e: IOException) {
             galatMuat = jelaskan(e)
         }
@@ -242,14 +281,18 @@ internal class KeadaanFormulir(val id: Int) {
         }
     }
 
+    private fun JSONObject.isiNama() = put("base", dasar).apply { if (pisah) put("pisah", true).put("base_foto", namaFoto) }
+        .apply { urutan?.let { put("urutan", JSONArray(it)) } }
+    val permintaanNama get() = JSONObject().isiNama().toString()
+
     suspend fun muatNama() {
-        val untuk = dasar
+        val untuk = permintaanNama
         galatNama = null
-        if (pratinjau?.dasar == untuk) return
+        if (pratinjau?.untuk == untuk) return
         delay(if (pratinjau == null) 0 else 700)
         try {
-            val r = Reel.jaringan.vps("/api/jobs/$id/names", JSONObject().put("base", untuk))
-            pratinjau = Pratinjau(untuk, r.optJSONArray("files").objek().map { it.getString("path") to it.getString("name") }, r.optJSONArray("clash").teks())
+            val r = Reel.jaringan.vps("/api/jobs/$id/names", JSONObject(untuk))
+            pratinjau = Pratinjau(untuk, r.optJSONArray("files").objek().map { NamaBaru(it.getString("path"), it.getString("name"), it.optString("kelompok")) }, r.optJSONArray("clash").teks())
         } catch (e: IOException) {
             galatNama = jelaskan(e)
         }
@@ -263,8 +306,41 @@ internal class KeadaanFormulir(val id: Int) {
             id,
             JSONObject().put("batch", batch).put("folder_id", folder).put("dim", dim).put("base", dasar)
                 .put("labels", JSONObject(label)).put("subs", JSONObject(subs)).put("playlist", playlist)
-                .put("kecepatan", kecepatan ?: 0),
+                .put("kecepatan", kecepatan ?: 0).put("kelompokkan", kelompokkan.name).put("base_foto", dasarFoto ?: JSONObject.NULL)
+                .put("urutan", urutan?.let(::JSONArray) ?: JSONObject.NULL),
         )
+    }
+
+    /** Pratinjau per kelompok menurut [urutanKini]. Nama langsung ikut pindah, sebelum server menjawab. */
+    fun barisNama(): Map<String, List<NamaBaru>> {
+        val posisi = urutanKini.withIndex().associate { it.value to it.index }
+        return pratinjau?.berkas.orEmpty().groupBy { it.kelompok }.toSortedMap().mapValues { (k, isi) ->
+            val urut = isi.sortedBy { posisi[it.path] ?: Int.MAX_VALUE }
+            if (!bisaUrut(k)) urut else urut.mapIndexed { i, b -> b.copy(nama = isi[i].nama.substringBeforeLast('.') + "." + b.nama.substringAfterLast('.')) }
+        }
+    }
+
+    /** Urutan hanya berarti bila namanya bernomor. */
+    fun bisaUrut(kelompok: String) = mesinUrutan && (if (kelompok == "foto") namaFoto else dasar).isNotBlank() &&
+        pratinjau?.berkas.orEmpty().count { it.kelompok == kelompok } > 1
+
+    /** Hanya di dalam kelompok yang sama. */
+    fun sekelompok(a: String, b: String): Boolean {
+        val k = pratinjau?.berkas.orEmpty().associate { it.path to it.kelompok }
+        return a in k && k[a] == k[b]
+    }
+
+    fun simpanSeretan() {
+        val baru = seretan ?: return
+        ubah { urutan = baru.takeIf { it != berkas.orEmpty().map { b -> b.path } } }
+        seretan = null
+    }
+
+    /** Pindahkan ke nomor (mulai 1) di dalam kelompoknya. */
+    fun keNomor(path: String, nomor: Int) {
+        val isi = barisNama().values.firstOrNull { k -> k.any { it.path == path } } ?: return
+        seretan = pindahkan(urutanKini, path, isi[(nomor - 1).coerceIn(isi.indices)].path)
+        simpanSeretan()
     }
 
     /** [track] null = otomatis. */
@@ -299,17 +375,17 @@ internal class KeadaanFormulir(val id: Int) {
             cekBatch?.first != b -> "Menunggu pemeriksaan ID batch"
             cekBatch?.second != null -> cekBatch?.second
             dim.isEmpty() -> "Pilih jenis 2D, 3D, atau Real"
-            pratinjau?.dasar != dasar -> "Menunggu pratinjau nama"
+            pratinjau?.untuk != permintaanNama -> "Menunggu pratinjau nama"
             pratinjau!!.bentrok.isNotEmpty() -> "Ganti nama dasar, ada nama yang sudah digunakan"
             else -> null
         }
     }
 
     fun badan(): JSONObject = JSONObject()
-        .put("batch", batch.trim()).put("folder_id", folder).put("dim", dim).put("base", dasar)
+        .put("batch", batch.trim()).put("folder_id", folder).put("dim", dim).isiNama()
         .put("labels", JSONArray(labelDari(label).map { JSONObject().put("type", it.first).put("name", it.second) }))
         .put("subs", JSONObject(subs))
-        .apply { if (mesinPlaylist && bisaPlaylist) put("playlist", playlist) }
+        .apply { if (mesinPlaylist && bisaPlaylist && !pisah) put("playlist", if (campuran) kelompokkan == Kelompokkan.CAMPUR else playlist) }
         .apply { kecepatan?.takeIf { it in infoKecepatan?.pilihan.orEmpty() }?.let { put("kecepatan", it) } }
 
     fun kirim() {
@@ -353,7 +429,7 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
     BackHandler(onBack = kembali)
     LaunchedEffect(f, f.coba) { f.muat() }
     LaunchedEffect(f, f.coba) { f.muatFolder() }
-    if (f.berkas != null) LaunchedEffect(f, f.dasar, f.coba) { f.muatNama() }
+    if (f.berkas != null) LaunchedEffect(f, f.permintaanNama, f.coba) { f.muatNama() }
     PeriksaBatch(f.batch, f.cekBatch) { f.cekBatch = it }
 
     LayarReel("Formulir job #${f.id}", saatKembali = kembali) { sela ->
@@ -368,11 +444,19 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
             return@LayarReel
         }
         val video = berkas.filter { it.video }
+        val gulir = rememberLazyListState()
+        val penyeret = remember(f, gulir) {
+            fun path(kunci: String) = kunci.removePrefix("nama-")
+            Penyeret(gulir, { a, b -> b.startsWith("nama-") && f.sekelompok(path(a), path(b)) }, { a, b -> f.seretan = pindahkan(f.urutanKini, path(a), path(b)) }, f::simpanSeretan)
+        }
+        GulirSaatMenyeret(penyeret, with(LocalDensity.current) { 72.dp.toPx() })
+        val baris = f.barisNama()
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().imePadding(), state = gulir,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp + sela.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            f.catatan?.let { item("catatan") { Keterangan(it, salah = true) } }
             item("batch") {
                 IsianBatch(f.batch, f.cekBatch, "ID batch") { v -> f.ubah { f.batch = v } }
             }
@@ -393,20 +477,25 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
             f.infoKecepatan?.let { info ->
                 item("kecepatan") { PilihanKecepatan(f, info) }
             }
+            if (f.campuran) item("kelompokkan") { PilihanKelompok(f) }
             item("dasar") {
                 OutlinedTextField(
                     f.dasar, { v -> f.ubah { f.dasar = v } }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Nama dasar (kosong = nama asli)") },
+                    label = { Text(if (f.pisah) "Nama dasar video (kosong = nama asli)" else "Nama dasar (kosong = nama asli)") },
+                )
+                if (f.pisah) OutlinedTextField(
+                    f.namaFoto, { v -> f.ubah { f.dasarFoto = v } }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
+                    label = { Text("Nama dasar foto (kosong = nama asli)") },
                 )
                 val p = f.pratinjau
                 f.galatNama?.let {
                     Keterangan(it, salah = true)
                     TextButton({ f.coba++ }) { Text("Coba lagi") }
                 }
-                if (f.galatNama == null && p?.dasar != f.dasar) Keterangan("Menyiapkan pratinjau nama…")
+                if (f.galatNama == null && p?.untuk != f.permintaanNama) Keterangan("Menyiapkan pratinjau nama…")
                 if (p != null && p.bentrok.isNotEmpty()) Keterangan("Ada nama yang sudah digunakan.", salah = true)
             }
-            if (f.bisaPlaylist) item("playlist") {
+            if (f.bisaPlaylist && !f.campuran) item("playlist") {
                 BarisSaklar(
                     "Jadikan satu playlist", f.playlist && f.mesinPlaylist, 0, 1, aktif = f.mesinPlaylist,
                     keterangan = when {
@@ -417,13 +506,28 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
                 ) { nyala -> f.ubah { f.playlist = nyala } }
             }
             val p = f.pratinjau
-            if (p != null) items(p.berkas, key = { "nama-${it.first}" }) { (path, nama) ->
-                Column(Modifier.padding(horizontal = 4.dp)) {
-                    Text(path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.StartEllipsis)
-                    Text(
-                        "→ $nama", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.MiddleEllipsis,
-                        color = if (nama in p.bentrok) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    )
+            // Tanpa kelompok (satu jenis, atau tidak dipisah): satu daftar tanpa judul.
+            if (baris.keys.any(f::bisaUrut)) item("cara-urut") {
+                Keterangan("Seret pegangan di kanan untuk mengubah urutan, atau ketuk nama lalu isi nomornya.")
+                if (f.urutan != null) TextButton({ f.ubah { f.urutan = null } }) { Text("Kembalikan urutan semula") }
+            }
+            for ((kelompok, isi) in baris) {
+                val bisaUrut = f.bisaUrut(kelompok)
+                if (kelompok.isNotEmpty()) item("kelompok-$kelompok") {
+                    val bernama = p?.untuk?.let { JSONObject(it).optString(if (kelompok == "foto") "base_foto" else "base") }.orEmpty().isNotBlank()
+                    JudulBagian(judulKelompok(kelompok, isi.size, bernama))
+                }
+                items(isi, key = { "nama-${it.path}" }) { (path, nama) ->
+                    Row(if (bisaUrut) barisSeret(penyeret, "nama-$path") else Modifier, verticalAlignment = Alignment.CenterVertically) {
+                      Column(Modifier.weight(1f).then(if (bisaUrut) Modifier.clickable { f.nomorUntuk = path } else Modifier).padding(horizontal = 4.dp)) {
+                        Text(path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                        Text(
+                            "→ $nama", style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.MiddleEllipsis,
+                            color = if (nama in p!!.bentrok) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        )
+                      }
+                      if (bisaUrut) Pegangan(penyeret, "nama-$path", "Seret $path")
+                    }
                 }
             }
             item("judul-label") {
@@ -454,6 +558,16 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
         }
     }
 
+    f.nomorUntuk?.let { path ->
+        val isi = f.barisNama().values.firstOrNull { k -> k.any { it.path == path } }.orEmpty()
+        DialogTeks(
+            "Pindah ke nomor berapa?", awal = "${isi.indexOfFirst { it.path == path } + 1}", label = "Nomor 1 sampai ${isi.size}", tombol = "Pindahkan",
+            periksa = { if (it.trim().toIntOrNull() in 1..isi.size) null else "Isi angka 1 sampai ${isi.size}" }, saatTutup = { f.nomorUntuk = null },
+        ) {
+            f.nomorUntuk = null
+            f.keNomor(path, it.trim().toInt())
+        }
+    }
     if (f.pilihFolder) Lembar("Simpan ke folder", { f.pilihFolder = false }) {
         val pohon = (f.katalog ?: Katalog(emptyMap(), emptyMap())).pohon()
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -471,6 +585,34 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
             }
         }
     }
+}
+
+/** "Foto: 1 album, 15 gambar". Kelompok berisi satu file atau tanpa nama dasar tidak dijadikan playlist. */
+fun judulKelompok(kelompok: String, jumlah: Int, bernama: Boolean): String {
+    val foto = kelompok == "foto"
+    val jenis = if (foto) "Foto" else "Video"
+    return when {
+        jumlah == 1 -> "$jenis: 1 file, tampil sendiri"
+        !bernama -> "$jenis: $jumlah file, tampil sendiri-sendiri"
+        foto -> "$jenis: satu album, $jumlah gambar"
+        else -> "$jenis: satu playlist, $jumlah file"
+    }
+}
+
+@Composable
+private fun PilihanKelompok(f: KeadaanFormulir) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    JudulBagian("Foto dan video tercampur")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Kelompokkan.entries.forEach { k -> Chip(k.teks, f.kelompokkan == k) { f.ubah { f.kelompokkan = k } } }
+    }
+    Keterangan(
+        when (f.kelompokkan) {
+            Kelompokkan.JANGAN -> "File tampil sendiri-sendiri di ReelOFF."
+            Kelompokkan.CAMPUR -> if (f.dasar.isBlank()) "Isi nama dasar supaya jadi playlist." else "Semua file jadi satu Daftar Putar, urut nama di bawah."
+            Kelompokkan.PISAH -> if (f.dasar.isBlank() && f.namaFoto.isBlank()) "Isi nama dasar supaya jadi album dan playlist." else "Foto jadi satu album, video jadi satu Daftar Putar."
+        },
+    )
+    if (f.pisah && f.berkas.orEmpty().any { !it.video && it.kelompok == "video" }) Keterangan("GIF dan WebP bergerak ikut kelompok video, karena album hanya untuk gambar diam.")
 }
 
 @Composable

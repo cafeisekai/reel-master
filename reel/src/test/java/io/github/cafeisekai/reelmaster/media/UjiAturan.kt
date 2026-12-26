@@ -233,6 +233,12 @@ class UjiAturan {
         assertEquals(listOf(Kreator(2, "Kreator 2", null, 0), Kreator(1, "Kreator 10", "abc", 2)), daftarKreator(db))
         assertEquals(listOf(1), daftarKreator(db, " TOR 10 ").map { it.id })
         assertEquals(listOf(1, 2), daftarKreator(db, menurutJumlah = true).map { it.id })
+        assertEquals(listOf(3), daftarKreator(db, jenis = "tag").map { it.id })
+        assertEquals(listOf("Lala", "Lili"), bacaAlias(" Lala, lala,\nLili , RARA,,", "Rara"))
+        assertEquals(Kotak(0, 60, 800), kotakBulat(800, 1200))
+        assertEquals(Kotak(200, 0, 800), kotakBulat(1200, 800))
+        assertEquals(null, jenisGambar("GIF89a......".toByteArray()))
+        assertEquals(listOf("tag", "pemeran", "label"), listOf("tag", "character", null).map(::sebutan))
         assertEquals(2, mediaTerdampak(db, setOf(1, 3)))
     }
 

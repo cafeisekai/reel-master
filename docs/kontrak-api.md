@@ -37,6 +37,16 @@ Hanya label `actor`; jenis lain 400, tidak ada 404. Tambahkan `"dry":true` untuk
 
 Dengan `dry` balasannya sama ditambah `"dry":true`, dan tidak ada yang berubah (`rename` yang bentrok tetap 409).
 
+### `POST /v1/labels` (baru di 1.2.0)
+Sama persis dengan `/v1/creator`, untuk semua jenis label: tambahkan `"type"` = `tag`, `character` (Pemeran), `country` (Negara), atau `actor`. Label yang jenisnya beda ditolak 400. Worker lama membalas 404 `Alamat tidak ada`.
+
+### Pemeran (baru di 1.3.0)
+- `/v1/sync`: label punya isian `person`: `null`, atau `{"bio":"","alias":["..."],"photos":[{"id","w","h","size","type"}]}`. Foto pertama = foto utama. Server lama tidak mengirimnya.
+- `PUT /v1/photo/:id/:ukuran` (kunci Admin): isi gambar mentah dengan `Content-Type` JPEG, PNG, atau WebP. `id` = 16 huruf heksadesimal acak buatan aplikasi; `ukuran` = `sedang` (1280 px, maks. 1,5 MB), `kecil` (480 px, maks. 200 KB), `asli` (maks. 25 MB). Alamat yang sudah berisi tidak ditimpa, jadi aman dikirim ulang.
+- `POST /v1/person` (kunci Admin): `{"id":1,"bio":"","alias":[],"photos":[{"id","w","h"}]}`. Isian yang tidak dikirim tidak berubah. Foto yang belum terunggah lengkap: 409. Bucket belum dipasang: 503.
+- `GET /v1/photo/:id/:ukuran`: tanpa kunci, isinya tidak pernah berganti.
+- `POST /v1/avatar` juga menerima Pemeran, untuk foto bulat 256x256.
+
 ## Mesin VPS: https://vps.cafeisekai.stream
 
 Alamat lama tidak berubah: `/api/status`, `/api/jobs` (GET), `/api/jobs/{id}/{jeda|lanjut|ulang|batal}`, `/api/jobs/{id}/form|names|frame|sandi`, `/api/batch/{id}`, `/api/accounts*`, `/api/upload`, `/api/sources*`, `/api/profiles`, WebSocket `/api/ws` (pesan pertama `{"key":"..."}`).
@@ -109,6 +119,11 @@ Batas: `crf` 20–50, `mbr` 1000–12000, `kecepatan` 6–12, `tinggi` 480/720/1
 ### Formulir job
 - `GET /api/jobs/{id}/form` memuat `"playlist":true` bila mesin mengenal isian playlist. Tidak ada = mesin lama; aplikasi mematikan sakelarnya.
 - `GET /api/jobs/{id}/form` memuat `"kecepatan"` bila ada video dan mesin mengenalnya: `{"pilihan":[8,10],"preset":{"2D":8,...},"detik":{"2D":{"8":14700,"10":10890},...},"terukur":{"2D":true,...},"saran_di_atas":10800}`. `detik` = perkiraan lama encode semua video.
+- `GET /api/jobs/{id}/form` memuat `"pisah":true` bila mesin bisa memisah foto dan video; tiap file membawa `"kelompok":"foto"|"video"` (`foto` = gambar diam; GIF dan WebP bergerak masuk `video`). `"catatan"` (opsional) = arsip di dalam arsip atau file sumber yang dilewati.
+- `POST /api/jobs/{id}/names` dan `/form` menerima `"pisah":true` dan `"base_foto"` (opsional; tanpa isian = `base` + " Foto", `""` = nama asli tanpa album). Berlaku hanya bila isinya campuran; bila satu jenis, `playlist` yang dipakai. Balasan `names` lalu memuat `kelompok` per file.
+- `"urutan":true` di `GET /form` = mesin menerima `"urutan":["path",...]` di `/names` dan `/form`: semua path menurut urutan buatan pemakai. Isinya tidak cocok dengan isi job: 409.
+- Dipisah: tiap kelompok berisi lebih dari satu file mendapat `series_id` sendiri dan `part_no` mulai dari 1. ID media tetap mengikuti urutan file di job.
+- `POST /api/jobs/{id}/sandi` boleh dipanggil berkali-kali; semua sandi yang pernah diisi dicoba ke setiap arsip. Catatan job: `Sandi arsip diperlukan untuk a.rar: reelctl sandi 3` atau `Sandi arsip belum cocok untuk …`. Untuk arsip di dalam arsip ada `(isi - untuk melewatinya)`.
 - `POST /api/jobs/{id}/form` menerima `"kecepatan":8|10` (opsional, tanpa isian = ikut preset).
 - `GET /api/jalur` → `{"upload":2,"maks":4,"titip":"pikpak:reel-titipan"}`; `POST` dengan `upload` dan/atau `titip` (`""` = tidak menitip, `null` = remote PikPak yang ada). Tidak ada = mesin lama.
 - Catatan job saat beberapa file diunggah bersamaan: `upload 3+4/12: 003.mp4 + 004.mp4  45%  400/900 MB  2.1 MB/s  sisa 4 menit`.

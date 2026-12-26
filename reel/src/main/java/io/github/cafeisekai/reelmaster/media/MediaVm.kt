@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -50,6 +52,7 @@ sealed interface Jendela {
     data class Gabung(val id: Int, val ke: Int, val media: Int? = null) : Jendela
     data class HapusKreator(val ids: List<Int>, val media: Int? = null) : Jendela
     data class HapusFoto(val id: Int) : Jendela
+    data object BuangIsian : Jendela
 }
 
 /** Jawaban `dry` dari /v1/playlist: (id, nama baru) urut nomor part. */
@@ -58,10 +61,17 @@ data class PratinjauTambah(val baris: List<Pair<String, String>>, val bentrok: S
 sealed interface Tempat {
     data object Daftar : Tempat
     data object Kreator : Tempat
-    data class Potong(val id: Int, val gambar: Bitmap) : Tempat
+    data object Pemeran : Tempat
+    /** Tag Manager: tag dan negara. */
+    data object Tag : Tempat
+    data class UbahPemeran(val isian: IsianPemeran) : Tempat
+    /** [kembali] = layar sebelum dan sesudah memotong. */
+    data class Potong(val id: Int, val gambar: Bitmap, val kembali: Tempat = Kreator) : Tempat
 }
 
 private const val SERVER_LAMA = "Server perlu diperbarui supaya kreator bisa diubah."
+private const val SERVER_LAMA_TAG = "Server perlu diperbarui supaya label ini bisa diubah."
+private const val SERVER_LAMA_PEMERAN = "Server perlu diperbarui supaya bio dan foto pemeran bisa disimpan."
 private const val SERVER_LAMA_PLAYLIST = "Server perlu diperbarui supaya playlist bisa diubah."
 
 /** Seluruh keadaan Media ReelOFF. Hidup selama Activity, jadi tidak hilang saat pindah tab. */
@@ -88,6 +98,10 @@ class MediaVm : ViewModel() {
     var tempat by mutableStateOf<Tempat>(Tempat.Daftar)
     /** Daftar media dibuka dari Kreator Manager: tombol kembali ke sana. */
     var dariKreator by mutableStateOf(false)
+    /** Layar yang dituju tombol kembali itu. */
+    private var pengelola: Tempat = Tempat.Kreator
+    /** Jenis label yang tampil di Tag Manager. */
+    var jenisTag by mutableStateOf("tag")
     var cariKreator by mutableStateOf("")
     var urutJumlah by mutableStateOf(false)
     var pilihKreator by mutableStateOf(emptySet<Int>())
@@ -342,59 +356,196 @@ class MediaVm : ViewModel() {
         return true
     }
 
-    fun gantiNamaKreator(id: Int, nama: String) = kirim(
-        "/v1/creator", listOf(badan("action" to "rename", "id" to id, "name" to nama)), "Nama kreator diganti",
-        gagal = { e ->
-            val lain = (e as? GalatServer)?.takeIf { it.kode == 409 }?.data?.optInt("id") ?: 0
-            if (lain > 0 && lain in db.label) {
-                // Nama kembar: tawarkan gabung ke kreator pemilik nama itu.
-                siapGabung(id, lain)
-                true
-            } else serverLama(e)
-        },
-    )
+    fun bukaPengelola(t: Tempat) {
+        if (t != pengelola) { cariKreator = ""; pilihKreator = emptySet() }
+        pengelola = t
+        dariKreator = false
+        tempat = t
+    }
+
+    fun kembaliKePengelola() {
+        saring = Saring()
+        dariKreator = false
+        tempat = pengelola
+    }
+
+    private fun jenisDari(id: Int?) = db.label[id]?.jenis ?: "actor"
+    private fun lamaUntuk(jenis: String) = if (jenis == "actor") SERVER_LAMA else SERVER_LAMA_TAG
+
+    /** Kreator tetap memakai alamat lamanya, jadi server lama pun bisa. */
+    private fun alamatLabel(jenis: String) = if (jenis == "actor") "/v1/creator" else "/v1/labels"
+    private fun JSONObject.untuk(jenis: String) = apply { if (jenis != "actor") put("type", jenis) }
+
+    fun gantiNamaKreator(id: Int, nama: String) {
+        val jenis = jenisDari(id)
+        kirim(
+            alamatLabel(jenis), listOf(badan("action" to "rename", "id" to id, "name" to nama).untuk(jenis)), "Nama ${sebutan(jenis)} diganti",
+            gagal = { e ->
+                val lain = (e as? GalatServer)?.takeIf { it.kode == 409 }?.data?.optInt("id") ?: 0
+                if (lain > 0 && lain in db.label) {
+                    // Nama kembar: tawarkan gabung ke pemilik nama itu.
+                    siapGabung(id, lain)
+                    true
+                } else serverLama(e, lamaUntuk(jenis))
+            },
+        )
+    }
 
     /** Buka konfirmasi gabung, lalu minta server menghitung media yang pindah. */
-    fun siapGabung(id: Int, ke: Int) = hitung(Jendela.Gabung(id, ke), listOf(badan("action" to "merge", "id" to id, "into" to ke, "dry" to true))) {
+    fun siapGabung(id: Int, ke: Int) = hitung(jenisDari(id), Jendela.Gabung(id, ke), listOf(badan("action" to "merge", "id" to id, "into" to ke, "dry" to true))) {
         Jendela.Gabung(id, ke, it)
     }
 
     fun siapHapusKreator(ids: List<Int>) = hitung(
-        Jendela.HapusKreator(ids),
+        jenisDari(ids.firstOrNull()), Jendela.HapusKreator(ids),
         ids.chunked(MAKS_LABEL).map { badan("action" to "delete", "ids" to JSONArray(it), "dry" to true) },
         // Lebih dari satu bagian: jumlah dari server bisa terhitung ganda, pakai hitungan sendiri.
     ) { Jendela.HapusKreator(ids, if (ids.size > MAKS_LABEL) mediaTerdampak(db, ids.toSet()) else it) }
 
-    private fun hitung(awal: Jendela, badan: List<JSONObject>, hasil: (Int) -> Jendela) {
+    private fun hitung(jenis: String, awal: Jendela, badan: List<JSONObject>, hasil: (Int) -> Jendela) {
         tugasHitung?.cancel()
         buka(awal)
         tugasHitung = viewModelScope.launch {
             try {
                 var n = 0
-                for (b in badan) n += Reel.jaringan.worker("/v1/creator", b).getInt("media")
+                for (b in badan) n += Reel.jaringan.worker(alamatLabel(jenis), b.untuk(jenis)).getInt("media")
                 if (jendela == awal) jendela = hasil(n)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!serverLama(e)) tangani(e)
+                if (!serverLama(e, lamaUntuk(jenis))) tangani(e)
             }
         }
     }
 
-    fun gabung(id: Int, ke: Int) = kirim(
-        "/v1/creator", listOf(badan("action" to "merge", "id" to id, "into" to ke)), "Kreator digabung", gagal = { serverLama(it) },
-    ) { pilihKreator = emptySet() }
+    fun gabung(id: Int, ke: Int) {
+        val jenis = jenisDari(id)
+        kirim(
+            alamatLabel(jenis), listOf(badan("action" to "merge", "id" to id, "into" to ke).untuk(jenis)),
+            "${sebutan(jenis).replaceFirstChar(Char::uppercase)} digabung", gagal = { serverLama(it, lamaUntuk(jenis)) },
+        ) { pilihKreator = emptySet() }
+    }
 
-    fun hapusKreator(ids: List<Int>) = kirim(
-        "/v1/creator", ids.chunked(MAKS_LABEL).map { badan("action" to "delete", "ids" to JSONArray(it)) },
-        if (ids.size == 1) "Kreator dihapus" else "${ids.size} kreator dihapus", gagal = { serverLama(it) },
-    ) { pilihKreator = emptySet() }
+    fun hapusKreator(ids: List<Int>) {
+        val jenis = jenisDari(ids.firstOrNull())
+        val sebut = sebutan(jenis)
+        kirim(
+            alamatLabel(jenis), ids.chunked(MAKS_LABEL).map { badan("action" to "delete", "ids" to JSONArray(it)).untuk(jenis) },
+            if (ids.size == 1) "${sebut.replaceFirstChar(Char::uppercase)} dihapus" else "${ids.size} $sebut dihapus", gagal = { serverLama(it, lamaUntuk(jenis)) },
+        ) { pilihKreator = emptySet() }
+    }
+
+    // ---- Pemeran ----
+
+    fun ubahPemeran(id: Int) {
+        val l = db.label[id] ?: return
+        viewModelScope.launch(Dispatchers.IO) { File(Reel.app.cacheDir, "pemeran").deleteRecursively() } // sisa isian sebelumnya
+        tempat = Tempat.UbahPemeran(IsianPemeran(id, l.nama, l.orang))
+    }
+
+    /** Foto yang baru dipilih disiapkan di HP: asli apa adanya, ditambah dua versi ringan. */
+    fun tambahFoto(isian: IsianPemeran, uri: android.net.Uri) {
+        if (isian.kerja != null) return
+        isian.kerja = "Menyiapkan foto…"
+        viewModelScope.launch {
+            try {
+                val siap = withContext(Dispatchers.IO) { siapkanFoto(Reel.app, uri) }
+                isian.siap[siap.foto.id] = siap
+                isian.foto = (isian.foto + siap.foto).take(MAKS_FOTO_ORANG)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FotoDitolak) {
+                tampilkan(e.message!!)
+            } catch (_: Exception) {
+                tampilkan("Gambar tidak bisa dibuka. Pilih gambar lain.")
+            } catch (_: OutOfMemoryError) {
+                tampilkan("Gambar terlalu besar untuk HP ini. Pilih gambar lain.")
+            } finally {
+                isian.kerja = null
+            }
+        }
+    }
+
+    /** Foto utama ukuran sedang: dari HP bila baru dipilih, selain itu dari server. */
+    private suspend fun gambarUtama(isian: IsianPemeran, foto: FotoOrang): Bitmap = withContext(Dispatchers.IO) {
+        val berkas = isian.siap[foto.id]?.berkas?.get("sedang")
+        val isi = berkas?.readBytes() ?: Reel.jaringan.unduhWorker(jalurFoto(foto.id, "sedang"))
+        checkNotNull(android.graphics.BitmapFactory.decodeByteArray(isi, 0, isi.size)) { "Foto tidak bisa dibuka" }
+    }
+
+    /** Buka pemotong foto bulat dari foto utama. */
+    fun aturBulat(isian: IsianPemeran) {
+        val utama = isian.foto.firstOrNull() ?: return
+        if (isian.kerja != null) return
+        isian.kerja = "Membuka foto…"
+        viewModelScope.launch {
+            try {
+                tempat = Tempat.Potong(isian.id, gambarUtama(isian, utama), Tempat.UbahPemeran(isian))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                tangani(e)
+            } finally {
+                isian.kerja = null
+            }
+        }
+    }
+
+    /** Unggah foto baru, simpan datanya, lalu perbarui foto bulat bila foto utamanya berganti. */
+    fun simpanPemeran(isian: IsianPemeran) {
+        if (sibuk || isian.kerja != null) return
+        sibuk = true
+        viewModelScope.launch {
+            try {
+                val baru = isian.foto.mapNotNull { isian.siap[it.id] }
+                baru.forEachIndexed { i, s ->
+                    isian.kerja = "Mengunggah foto ${i + 1} dari ${baru.size}…"
+                    for ((ukuran, berkas) in s.berkas) if (s.terkirim.add(ukuran)) try {
+                        val jenis = if (ukuran == "asli") s.jenis else "image/webp"
+                        Reel.jaringan.workerMentah("PUT", jalurFoto(s.foto.id, ukuran), berkas.asRequestBody(jenis.toMediaType()))
+                    } catch (e: Throwable) {
+                        s.terkirim -= ukuran
+                        throw e
+                    }
+                }
+                isian.kerja = "Menyimpan…"
+                val foto = JSONArray(isian.foto.map { badan("id" to it.id, "w" to it.lebar, "h" to it.tinggi) })
+                Reel.jaringan.worker("/v1/person", badan("id" to isian.id, "bio" to isian.bio.trim(), "alias" to JSONArray(isian.alias), "photos" to foto))
+                val utama = isian.foto.firstOrNull()
+                val avatar = db.label[isian.id]?.avatar
+                if (utama == null) {
+                    if (avatar != null && isian.awal.foto.isNotEmpty()) Reel.jaringan.worker("/v1/avatar", badan("label_id" to isian.id, "data" to null))
+                } else if (isian.bulatDari != utama.id && (avatar == null || utama.id != isian.awal.foto.firstOrNull()?.id)) {
+                    val g = gambarUtama(isian, utama)
+                    val bulat = withContext(Dispatchers.Default) { fotoBulat(g, kotakBulat(g.width, g.height), g.hasAlpha()) }
+                    Reel.jaringan.worker("/v1/avatar", badan("label_id" to isian.id, "data" to java.util.Base64.getEncoder().encodeToString(bulat)))
+                }
+                if ((tempat as? Tempat.UbahPemeran)?.isian === isian) tempat = Tempat.Pemeran
+                sinkron()
+                tampilkan("Pemeran disimpan")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GalatServer && e.kode == 409) isian.siap.values.forEach { it.terkirim.clear() }
+                // Isian tetap terbuka, jadi tinggal tekan Simpan lagi; foto yang sudah terkirim tidak diulang.
+                if (!serverLama(e, SERVER_LAMA_PEMERAN)) tangani(e)
+            } finally {
+                isian.kerja = null
+                sibuk = false
+            }
+        }
+    }
 
     /** [jpeg] null = hapus foto. */
     fun kirimFoto(id: Int, jpeg: ByteArray?) = kirim(
         "/v1/avatar", listOf(badan("label_id" to id, "data" to jpeg?.let { java.util.Base64.getEncoder().encodeToString(it) })),
         if (jpeg == null) "Foto dihapus" else "Foto disimpan",
-    ) { if (tempat is Tempat.Potong) tempat = Tempat.Kreator }
+    ) {
+        (tempat as? Tempat.Potong)?.let {
+            (it.kembali as? Tempat.UbahPemeran)?.isian?.let { i -> i.bulatDari = i.foto.firstOrNull()?.id }
+            tempat = it.kembali
+        }
+    }
 
     fun lihatKreator(id: Int) {
         saring = Saring(label = setOf(id))
