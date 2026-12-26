@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -451,7 +452,7 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
         GulirSaatMenyeret(penyeret, with(LocalDensity.current) { 72.dp.toPx() })
         val baris = f.barisNama()
         LazyColumn(
-            Modifier.fillMaxSize(), state = gulir,
+            Modifier.fillMaxSize().imePadding(), state = gulir,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp + sela.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
