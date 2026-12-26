@@ -33,7 +33,12 @@ data class Media(
 
 data class Folder(val id: String, val induk: String = "", val nama: String)
 
-data class Label(val id: Int, val jenis: String, val nama: String, val avatar: String? = null)
+data class FotoOrang(val id: String, val lebar: Int, val tinggi: Int, val ukuran: Long = 0)
+
+/** Data tambahan pemeran. Foto pertama = foto utama. */
+data class Orang(val bio: String = "", val alias: List<String> = emptyList(), val foto: List<FotoOrang> = emptyList())
+
+data class Label(val id: Int, val jenis: String, val nama: String, val avatar: String? = null, val orang: Orang = Orang())
 
 data class Db(
     val rev: Long = 0,
@@ -62,7 +67,15 @@ private fun bacaMedia(o: JSONObject) = Media(
 
 private fun bacaFolder(o: JSONObject) = Folder(o.getString("id"), o.teks("parent_id"), o.teks("name"))
 
-private fun bacaLabel(o: JSONObject) = Label(o.getInt("id"), o.teks("type"), o.teks("name"), o.teks("avatar").ifEmpty { null })
+private fun bacaLabel(o: JSONObject) = Label(o.getInt("id"), o.teks("type"), o.teks("name"), o.teks("avatar").ifEmpty { null }, o.optJSONObject("person")?.let(::bacaOrang) ?: Orang())
+
+private fun bacaOrang(o: JSONObject) = Orang(
+    o.teks("bio"), o.optJSONArray("alias")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+    o.optJSONArray("photos")?.petakan { FotoOrang(it.getString("id"), it.optInt("w"), it.optInt("h"), it.optLong("size")) }.orEmpty(),
+)
+
+private fun Orang.keJson() = JSONObject().put("bio", bio).put("alias", JSONArray(alias))
+    .put("photos", JSONArray(foto.map { JSONObject().put("id", it.id).put("w", it.lebar).put("h", it.tinggi).put("size", it.ukuran) }))
 
 /**
  * Mengambil semua perubahan sejak kursor terakhir lewat /v1/sync. [db] tidak diubah.
@@ -114,7 +127,7 @@ suspend fun sinkronDb(db: Db, ambil: suspend (rev: Long, id: String) -> JSONObje
 }
 
 /** Naikkan bila isian baru disimpan: daftar lama tetap tampil, tetapi diunduh ulang dari awal supaya lengkap. */
-private const val VERSI_SIMPANAN = 2
+private const val VERSI_SIMPANAN = 3
 
 fun Db.keJson(): JSONObject = JSONObject().put("versi", VERSI_SIMPANAN)
     .put("rev", rev).put("id", idAkhir).put("base", base)
@@ -125,7 +138,7 @@ fun Db.keJson(): JSONObject = JSONObject().put("versi", VERSI_SIMPANAN)
             .put("labels", JSONArray(m.label)).put("series_id", m.seri).put("part_no", m.part)
     }))
     .put("folders", JSONArray(folder.values.map { JSONObject().put("id", it.id).put("parent_id", it.induk).put("name", it.nama) }))
-    .put("labels", JSONArray(label.values.map { JSONObject().put("id", it.id).put("type", it.jenis).put("name", it.nama).put("avatar", it.avatar) }))
+    .put("labels", JSONArray(label.values.map { JSONObject().put("id", it.id).put("type", it.jenis).put("name", it.nama).put("avatar", it.avatar).put("person", if (it.orang == Orang()) null else it.orang.keJson()) }))
 
 private fun <T> JSONArray.petakan(f: (JSONObject) -> T) = (0 until length()).map { f(getJSONObject(it)) }
 

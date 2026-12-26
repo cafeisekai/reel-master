@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 KUNCI = "kunci-tiruan-" + "x" * 30
 KREATOR = ["Studio Langit", "Ruang Gambar", "Awan Biru", "Kebun Piksel", "Tinta Malam", "Pabrik Sketsa"]
+ORANG = {"bio": "Suka laut dan kereta malam.", "alias": ["Rere"], "photos": [{"id": f"{n:016x}", "w": 200, "h": 280, "size": 1_200_000 * n, "type": "image/png"} for n in (1, 2)]}
 SERI = {0: "seri-video", 2: "seri-gambar"}  # Daftar Putar dan album
 NAMA = ["Perjalanan Senja", "Kota di Awan", "Hutan Lumut", "Kereta Malam", "Pelabuhan Tua", "Taman Kaca"]
 
@@ -20,7 +21,7 @@ def png(benih, w=200, h=280):
 def sinkron(alamat):
     it = [{"t": "folder", "id": f"f{i}", "parent_id": "", "name": n, "rev": 1} for i, n in enumerate(["Koleksi 2D", "Koleksi 3D", "Belum dirapikan"])]
     it += [{"t": "label", "id": i + 1, "type": "actor", "name": n, "avatar": f"{i:016x}" if i % 3 else None, "rev": 1} for i, n in enumerate(KREATOR)]
-    it += [{"t": "label", "id": 20 + i, "type": t, "name": n, "avatar": None, "rev": 1} for i, (t, n) in enumerate([("country", "Indonesia"), ("country", "Jepang"), ("character", "Rara"), ("character", "Bima"), ("tag", "pemandangan"), ("tag", "malam")])]
+    it += [{"t": "label", "id": 20 + i, "type": t, "name": n, "avatar": None, "rev": 1, "person": ORANG if n == "Rara" else None} for i, (t, n) in enumerate([("country", "Indonesia"), ("country", "Jepang"), ("character", "Rara"), ("character", "Bima"), ("tag", "pemandangan"), ("tag", "malam")])]
     for i in range(36):
         v = i % 3 != 2
         it.append({"t": "media", "id": f"m{i}", "folder_id": "" if i < 14 else f"f{i % 3}", "name": f"{NAMA[i % 6]}.Part-{i // 6 + 1:02d}.{'mp4' if v else 'jpg'}",
@@ -110,8 +111,8 @@ class Tangani(BaseHTTPRequestHandler):
                                     "size": len(isi), "sha256": hashlib.sha256(isi).hexdigest(), "notes": ["Versi uji pembaruan"]})
         if j == "/baru.apk":
             return self.berkas(apk, "application/vnd.android.package-archive")
-        if j.startswith(("/ia/", "/v1/avatar/")):
-            return self.kirim(200, png(re.sub(r"_[tp]\.webp$|\.\w+$", "", j)), "image/png")
+        if j.startswith(("/ia/", "/v1/avatar/", "/v1/photo/")):
+            return self.kirim(200, png(re.sub(r"_[tp]\.webp$|\.\w+$|/(kecil|sedang|asli)$", "", j)), "image/png")
         if j == "/api/ws":
             return self.ws()
         if j != "/api/versi" and not self.sah():
@@ -131,6 +132,9 @@ class Tangani(BaseHTTPRequestHandler):
             s = {v: k for k, v in SERI.items()}[badan["series_id"]]
             it = [{"id": x, "name": f"{NAMA[s]}.Part-{7 + n:02d}.{'jpg' if int(x[1:]) % 3 == 2 else 'mp4'}", "part_no": 7 + n} for n, x in enumerate(badan["ids"])]
             return self.kirim(200, {"dry": badan.get("dry", False), "added": len(it), "title": NAMA[s], "items": it, "conflicts": []})
+        if j == "/v1/person":
+            ORANG.update({k: badan[k] for k in ("bio", "alias")})
+            return self.kirim(200, {"id": badan["id"], "person": ORANG})
         if j.startswith("/v1/"):
             return self.kirim(400, {"error": "Tidak ada label"})
         if j.endswith("/names"):
