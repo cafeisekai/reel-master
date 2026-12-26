@@ -128,6 +128,10 @@ Batas: `crf` 20–50, `mbr` 1000–12000, `kecepatan` 6–12, `tinggi` 480/720/1
   - `GET /form` lalu membalas `"awal":true`, `"files":[]`, dan `"isian":{...}` bila sudah pernah diisi. `isian` juga ada di formulir biasa bila isian awalnya ternyata tidak cocok; alasannya di `catatan`.
   - `POST /form` dengan `"awal":true` menyimpan isian tanpa memulai olah. Boleh diulang sampai tahap formulir lewat. `"sandi"` (opsional) dicoba ke setiap arsip dan tidak pernah dikembalikan. `subs` dan `urutan` diabaikan.
   - Setelah diunduh, mesin menyusun nama sendiri dan meneruskan job. Bila tidak bisa: catatan `Formulir perlu diperiksa: ...` dan job menunggu seperti biasa.
+- Intip isi (mesin sejak 1.5.0), hanya di tahap `periksa`, `unduh`, dan `ekstrak`; di luar itu 409.
+  - `POST /api/jobs/{id}/intip` `{"ulang":false,"sandi":""}` memulai di latar bila belum ada hasil, lalu membalas keadaannya. `GET` alamat yang sama = keadaan terbaru. `GET /form` awal memuatnya sebagai `"intip"`; tidak ada = mesin lama.
+  - Keadaan: `{"status":"belum"|"jalan"}`, atau `{"status":"selesai","lengkap":true,"files":[{"path","kind","kelompok","ukuran"}],"catatan":["..."]}`. `ukuran` 0 = tidak diketahui.
+  - Bila `lengkap`: `/names` sudah bisa dipakai, dan `POST /form` dengan `"awal":true` menerima `urutan`. Nama yang bentrok ditolak saat itu juga. Bila isi sebenarnya berbeda, urutan mengikuti nama file dan `catatan` job menyebutnya.
 - `"catatan"` di `/api/jobs` (opsional) = file yang tidak ikut pada job yang formulirnya diisi lebih awal.
 - `POST /api/jobs/{id}/sandi` boleh dipanggil berkali-kali; semua sandi yang pernah diisi dicoba ke setiap arsip. Catatan job: `Sandi arsip diperlukan untuk a.rar: reelctl sandi 3` atau `Sandi arsip belum cocok untuk …`. Untuk arsip di dalam arsip ada `(isi - untuk melewatinya)`.
 - `POST /api/jobs/{id}/form` menerima `"kecepatan":8|10` (opsional, tanpa isian = ikut preset).

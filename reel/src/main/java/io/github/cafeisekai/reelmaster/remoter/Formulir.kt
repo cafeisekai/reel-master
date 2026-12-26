@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +62,7 @@ import io.github.cafeisekai.reelmaster.ui.Kosong
 import io.github.cafeisekai.reelmaster.ui.LayarReel
 import io.github.cafeisekai.reelmaster.ui.Lembar
 import io.github.cafeisekai.reelmaster.ui.Memuat
+import io.github.cafeisekai.reelmaster.ui.teksUkuran
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -140,6 +143,25 @@ suspend fun muatKatalog(): Katalog {
 
 /** [kelompok] "foto" = gambar diam, "video" = video, GIF, dan WebP bergerak; kosong dari mesin lama. */
 data class BerkasForm(val path: String, val video: Boolean, val subs: List<String>, val kelompok: String = "")
+
+/** Isi job yang dilihat sebelum diunduh. [lengkap] = semua nama diketahui, jadi nama dan urutannya bisa diatur. */
+data class Intip(val status: String, val berkas: List<BerkasForm>, val byte: Long, val lengkap: Boolean, val catatan: List<String>) {
+    companion object {
+        fun baca(o: JSONObject): Intip {
+            val f = o.optJSONArray("files").objek()
+            return Intip(
+                o.optString("status"), f.map { BerkasForm(it.getString("path"), it.optString("kind") == "video", emptyList(), it.optString("kelompok")) },
+                f.sumOf { it.optLong("ukuran") }, o.optBoolean("lengkap"), o.optJSONArray("catatan").teks(),
+            )
+        }
+    }
+
+    /** "12 foto, 3 video · 1,2 GB" */
+    val ringkas get() = listOfNotNull(
+        berkas.count { it.kelompok == "foto" }.takeIf { it > 0 }?.let { "$it foto" }, berkas.count { it.kelompok != "foto" }.takeIf { it > 0 }?.let { "$it video" },
+    ).joinToString(", ") + if (byte > 0) " · ${teksUkuran(byte)}" else ""
+}
+
 data class NamaBaru(val path: String, val nama: String, val kelompok: String)
 
 /** [untuk] = permintaan yang dijawab, untuk mengenali pratinjau basi. */
@@ -219,8 +241,14 @@ internal class KeadaanFormulir(val id: Int) {
     var awal by mutableStateOf(false)
     /** Hanya untuk [awal]; tidak pernah disimpan di HP. */
     var sandi by mutableStateOf("")
+    /** null = mesin lama belum bisa mengintip. */
+    var intip by mutableStateOf<Intip?>(null)
+    var galatIntip by mutableStateOf<String?>(null)
+    /** Isi [awal] sudah diketahui, jadi formulirnya selengkap formulir biasa. */
+    val terintip get() = awal && intip?.lengkap == true
+    private var urutanTersimpan: List<String>? = null
     val campuran get() = mesinPisah && berkas.orEmpty().map { it.kelompok }.toSet().size > 1
-    val pisah get() = (awal || campuran) && kelompokkan == Kelompokkan.PISAH
+    val pisah get() = (awal && !terintip || campuran) && kelompokkan == Kelompokkan.PISAH
     val namaFoto get() = dasarFoto ?: if (dasar.isBlank()) "" else "${dasar.trim()} Foto"
     var mesinUrutan by mutableStateOf(false)
     /** Urutan buatan pemakai, semua path; null = urut nama file. */
@@ -273,8 +301,9 @@ internal class KeadaanFormulir(val id: Int) {
             berkas = r.optJSONArray("files").objek().map {
                 BerkasForm(it.getString("path"), it.optString("kind") == "video", it.optJSONArray("subs").teks(), it.optString("kelompok"))
             }
-            // Isi job bisa berubah bila diunduh ulang; urutan lama lalu tidak berlaku.
-            urutan = simpan?.optJSONArray("urutan")?.teks()?.takeIf { u -> mesinUrutan && u.size == berkas!!.size && u.toSet() == berkas!!.map { it.path }.toSet() }
+            simpan?.let { urutanTersimpan = it.optJSONArray("urutan")?.teks() }
+            r.optJSONObject("intip")?.let { terimaIntip(Intip.baca(it)) }
+            pulihkanUrutan()
         } catch (e: IOException) {
             galatMuat = jelaskan(e)
         }
@@ -291,6 +320,41 @@ internal class KeadaanFormulir(val id: Int) {
         kelompokkan = if (o.optBoolean("pisah")) Kelompokkan.PISAH else if (playlist) Kelompokkan.CAMPUR else Kelompokkan.JANGAN
         dasarFoto = if (o.isNull("base_foto")) null else o.optString("base_foto").takeIf { it != namaFoto }
         kecepatan = o.optInt("kecepatan").takeIf { it > 0 }
+        urutanTersimpan = o.optJSONArray("urutan")?.teks()
+    }
+
+    /** Isi job bisa berubah bila diintip atau diunduh ulang; urutan lama lalu tidak berlaku. */
+    private fun pulihkanUrutan() {
+        val ada = berkas.orEmpty().map { it.path }
+        urutan = urutanTersimpan?.takeIf { u -> mesinUrutan && u.size == ada.size && u.toSet() == ada.toSet() }
+        if (!awal || terintip) urutanTersimpan = null // sudah dipakai, atau memang tidak cocok
+    }
+
+    private fun terimaIntip(i: Intip) {
+        intip = i
+        if (i.status == "selesai") {
+            if (urutan != null) urutanTersimpan = urutan
+            berkas = if (i.lengkap) i.berkas else emptyList()
+            pratinjau = null
+            pulihkanUrutan()
+        }
+    }
+
+    /** Minta mesin melihat isi job, lalu tunggu hasilnya. [ulang] = abaikan hasil sebelumnya. */
+    suspend fun muatIntip(ulang: Boolean = false) {
+        if (!awal || intip == null || !ulang && intip?.status == "selesai") return
+        galatIntip = null
+        try {
+            val alamat = "/api/jobs/$id/intip"
+            terimaIntip(Intip.baca(Reel.jaringan.vps(alamat, JSONObject().put("ulang", ulang).apply { if (ulang && sandi.isNotEmpty()) put("sandi", sandi) })))
+            while (intip?.status == "jalan") {
+                delay(1_500)
+                terimaIntip(Intip.baca(Reel.jaringan.vps(alamat)))
+            }
+        } catch (e: IOException) {
+            intip = intip?.copy(status = "belum")
+            galatIntip = jelaskan(e)
+        }
     }
 
     suspend fun muatFolder() {
@@ -330,7 +394,7 @@ internal class KeadaanFormulir(val id: Int) {
             JSONObject().put("batch", batch).put("folder_id", folder).put("dim", dim).put("base", dasar)
                 .put("labels", JSONObject(label)).put("subs", JSONObject(subs)).put("playlist", playlist)
                 .put("kecepatan", kecepatan ?: 0).put("kelompokkan", kelompokkan.name).put("base_foto", dasarFoto ?: JSONObject.NULL)
-                .put("urutan", urutan?.let(::JSONArray) ?: JSONObject.NULL),
+                .put("urutan", (urutan ?: urutanTersimpan)?.let(::JSONArray) ?: JSONObject.NULL),
         )
     }
 
@@ -398,7 +462,7 @@ internal class KeadaanFormulir(val id: Int) {
             cekBatch?.first != b -> "Menunggu pemeriksaan ID batch"
             cekBatch?.second != null -> cekBatch?.second
             dim.isEmpty() -> "Pilih jenis 2D, 3D, atau Real"
-            awal -> null
+            awal && (!terintip || galatNama != null) -> null
             pratinjau?.untuk != permintaanNama -> "Menunggu pratinjau nama"
             pratinjau!!.bentrok.isNotEmpty() -> "Ganti nama dasar, ada nama yang sudah digunakan"
             else -> null
@@ -412,7 +476,12 @@ internal class KeadaanFormulir(val id: Int) {
         .apply { if (!awal && mesinPlaylist && bisaPlaylist && !pisah) put("playlist", if (campuran) kelompokkan == Kelompokkan.CAMPUR else playlist) }
         .apply { kecepatan?.takeIf { it in infoKecepatan?.pilihan.orEmpty() }?.let { put("kecepatan", it) } }
         .apply {
-            if (awal) put("awal", true).put("playlist", kelompokkan != Kelompokkan.JANGAN)
+            if (awal) {
+                // Isi sebenarnya bisa ternyata campuran, jadi cara mengelompokkannya selalu dikirim.
+                val satuJenis = terintip && !campuran
+                put("awal", true).put("playlist", if (satuJenis) playlist else kelompokkan != Kelompokkan.JANGAN)
+                if (satuJenis && playlist) put("pisah", true).put("base_foto", namaFoto)
+            }
             if (awal && sandi.isNotEmpty()) put("sandi", sandi)
         }
 
@@ -457,7 +526,8 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
     BackHandler(onBack = kembali)
     LaunchedEffect(f, f.coba) { f.muat() }
     LaunchedEffect(f, f.coba) { f.muatFolder() }
-    if (f.berkas != null && !f.awal) LaunchedEffect(f, f.permintaanNama, f.coba) { f.muatNama() }
+    LaunchedEffect(f, f.awal, f.coba) { f.muatIntip() }
+    if (f.berkas != null && (!f.awal || f.terintip)) LaunchedEffect(f, f.intip, f.permintaanNama, f.coba) { f.muatNama() }
     PeriksaBatch(f.batch, f.cekBatch) { f.cekBatch = it }
 
     LayarReel("Formulir job #${f.id}", saatKembali = kembali) { sela ->
@@ -486,7 +556,8 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
         ) {
             f.catatan?.let { item("catatan") { Keterangan(it, salah = true) } }
             if (f.awal) item("awal") {
-                Keterangan("Job ini belum diunduh. Formulir dipakai otomatis begitu unduhan selesai, jadi job tidak berhenti menunggu kamu. Nama diberi nomor menurut urutan file, dan subtitle dipilih otomatis.")
+                Keterangan("Job ini belum diunduh. Formulir dipakai otomatis begitu unduhan selesai, jadi job tidak berhenti menunggu kamu. " + if (f.terintip) "Subtitle dipilih otomatis." else "Nama diberi nomor menurut urutan file, dan subtitle dipilih otomatis.")
+                f.intip?.let { BagianIntip(f, it) }
             }
             item("batch") {
                 IsianBatch(f.batch, f.cekBatch, "ID batch") { v -> f.ubah { f.batch = v } }
@@ -508,22 +579,22 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
             f.infoKecepatan?.let { info ->
                 item("kecepatan") { PilihanKecepatan(f, info) }
             }
-            if (f.awal || f.campuran) item("kelompokkan") { PilihanKelompok(f) }
+            if (f.awal && !f.terintip || f.campuran) item("kelompokkan") { PilihanKelompok(f) }
             item("dasar") {
                 OutlinedTextField(
                     f.dasar, { v -> f.ubah { f.dasar = v } }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(if (f.pisah && !f.awal) "Nama dasar video (kosong = nama asli)" else "Nama dasar (kosong = nama asli)") },
+                    label = { Text(if (f.pisah && f.campuran) "Nama dasar video (kosong = nama asli)" else "Nama dasar (kosong = nama asli)") },
                 )
                 if (f.pisah) OutlinedTextField(
                     f.namaFoto, { v -> f.ubah { f.dasarFoto = v } }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-                    label = { Text(if (f.awal) "Nama dasar foto, bila tercampur video" else "Nama dasar foto (kosong = nama asli)") },
+                    label = { Text(if (!f.campuran) "Nama dasar foto, bila tercampur video" else "Nama dasar foto (kosong = nama asli)") },
                 )
                 val p = f.pratinjau
                 f.galatNama?.let {
                     Keterangan(it, salah = true)
                     TextButton({ f.coba++ }) { Text("Coba lagi") }
                 }
-                if (!f.awal && f.galatNama == null && p?.untuk != f.permintaanNama) Keterangan("Menyiapkan pratinjau nama…")
+                if ((!f.awal || f.terintip) && f.galatNama == null && p?.untuk != f.permintaanNama) Keterangan("Menyiapkan pratinjau nama…")
                 if (p != null && p.bentrok.isNotEmpty()) Keterangan("Ada nama yang sudah digunakan.", salah = true)
             }
             if (f.bisaPlaylist && !f.campuran) item("playlist") {
@@ -575,8 +646,8 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
                     }
                 }
             }
-            if (video.isNotEmpty()) item("judul-video") { JudulBagian("Video dan subtitle") }
-            items(video, key = { "video-${it.path}" }) { v -> KartuVideo(f, v) }
+            if (video.isNotEmpty() && !f.awal) item("judul-video") { JudulBagian("Video dan subtitle") }
+            if (!f.awal) items(video, key = { "video-${it.path}" }) { v -> KartuVideo(f, v) }
             if (f.awal) item("sandi") {
                 JudulBagian("Sandi arsip")
                 OutlinedTextField(
@@ -625,6 +696,29 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
     }
 }
 
+@Composable
+private fun BagianIntip(f: KeadaanFormulir, i: Intip) = Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val cakupan = rememberCoroutineScope()
+    JudulBagian("Isi job")
+    when {
+        f.galatIntip != null -> Keterangan("Isi belum bisa dilihat: ${f.galatIntip}", salah = true)
+        i.status != "selesai" -> {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Keterangan("Mengintip isi tanpa mengunduhnya. Formulir sudah bisa diisi sambil menunggu.")
+            return@Column
+        }
+        i.lengkap -> Text(i.ringkas, style = MaterialTheme.typography.bodyLarge)
+        else -> {
+            if (i.berkas.isNotEmpty()) Text("Yang terlihat: ${i.ringkas}", style = MaterialTheme.typography.bodyLarge)
+            i.berkas.take(5).forEach { Keterangan(it.path) }
+            if (i.berkas.size > 5) Keterangan("dan ${i.berkas.size - 5} file lain")
+        }
+    }
+    if (f.galatIntip == null) i.catatan.take(3).forEach { Keterangan(it, salah = !i.lengkap) }
+    if (!i.lengkap || f.galatIntip != null) Keterangan("Formulir tetap bisa disimpan. Nama lalu mengikuti urutan file setelah diunduh.")
+    TextButton({ cakupan.launch { f.muatIntip(ulang = true) } }) { Text("Intip lagi") }
+}
+
 /** "Foto: 1 album, 15 gambar". Kelompok berisi satu file atau tanpa nama dasar tidak dijadikan playlist. */
 fun judulKelompok(kelompok: String, jumlah: Int, bernama: Boolean): String {
     val foto = kelompok == "foto"
@@ -639,7 +733,7 @@ fun judulKelompok(kelompok: String, jumlah: Int, bernama: Boolean): String {
 
 @Composable
 private fun PilihanKelompok(f: KeadaanFormulir) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    JudulBagian(if (f.awal) "Kelompokkan" else "Foto dan video tercampur")
+    JudulBagian(if (!f.campuran) "Kelompokkan" else "Foto dan video tercampur")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Kelompokkan.entries.forEach { k -> Chip(k.teks, f.kelompokkan == k) { f.ubah { f.kelompokkan = k } } }
     }
@@ -647,7 +741,7 @@ private fun PilihanKelompok(f: KeadaanFormulir) = Column(verticalArrangement = A
         when (f.kelompokkan) {
             Kelompokkan.JANGAN -> "File tampil sendiri-sendiri di ReelOFF."
             Kelompokkan.CAMPUR -> if (f.dasar.isBlank()) "Isi nama dasar supaya jadi playlist." else "Semua file jadi satu Daftar Putar, urut nama di bawah."
-            Kelompokkan.PISAH -> if (f.awal && f.dasar.isNotBlank()) "Bila tercampur, foto jadi satu album dan video jadi satu Daftar Putar. Bila satu jenis, semuanya jadi satu." else if (f.dasar.isBlank() && f.namaFoto.isBlank()) "Isi nama dasar supaya jadi album dan playlist." else "Foto jadi satu album, video jadi satu Daftar Putar."
+            Kelompokkan.PISAH -> if (!f.campuran && f.dasar.isNotBlank()) "Bila tercampur, foto jadi satu album dan video jadi satu Daftar Putar. Bila satu jenis, semuanya jadi satu." else if (f.dasar.isBlank() && f.namaFoto.isBlank()) "Isi nama dasar supaya jadi album dan playlist." else "Foto jadi satu album, video jadi satu Daftar Putar."
         },
     )
     if (f.pisah && f.berkas.orEmpty().any { !it.video && it.kelompok == "video" }) Keterangan("GIF dan WebP bergerak ikut kelompok video, karena album hanya untuk gambar diam.")
