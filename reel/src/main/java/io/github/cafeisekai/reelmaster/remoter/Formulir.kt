@@ -303,7 +303,7 @@ internal class KeadaanFormulir(val id: Int) {
             }
             simpan?.let { urutanTersimpan = it.optJSONArray("urutan")?.teks() }
             r.optJSONObject("intip")?.let { terimaIntip(Intip.baca(it)) }
-            pulihkanUrutan()
+            if (intip?.status != "selesai") pulihkanUrutan()
         } catch (e: IOException) {
             galatMuat = jelaskan(e)
         }
