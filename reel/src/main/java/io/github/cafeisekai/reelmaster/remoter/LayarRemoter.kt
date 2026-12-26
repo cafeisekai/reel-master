@@ -415,7 +415,11 @@ private fun LayarDaftar(antrean: Antrean) {
         }
     }
     KeadaanRemoter.sandiUntuk?.let { id ->
-        DialogTeks("Sandi arsip job #$id", label = "Sandi arsip", tombol = "Kirim sandi", rahasia = true, saatTutup = { KeadaanRemoter.sandiUntuk = null }) { sandi ->
+        val note = antrean.jobs?.firstOrNull { it.id == id }?.note.orEmpty()
+        DialogTeks(
+            arsipBersandi(note)?.let { "Sandi $it" } ?: "Sandi arsip job #$id", tombol = "Kirim sandi", rahasia = true,
+            label = if ("(isi - " in note) "Sandi arsip, atau - untuk melewatinya" else "Sandi arsip",
+            galat = if (note.startsWith("Sandi arsip belum cocok")) "Sandi yang sudah diisi belum cocok untuk arsip ini" else null, saatTutup = { KeadaanRemoter.sandiUntuk = null }) { sandi ->
             KeadaanRemoter.sandiUntuk = null
             KeadaanRemoter.perintah("/api/jobs/$id/sandi", JSONObject().put("password", sandi))
         }

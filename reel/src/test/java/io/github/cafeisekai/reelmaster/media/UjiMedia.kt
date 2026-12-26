@@ -509,6 +509,44 @@ class UjiMedia : UjiLayar() {
     }
 
     @Test
+    fun tag_manager_hapus_ganti_jenis_dan_server_lama() {
+        balasPost = { jalur, b -> if (jalur == "/v1/labels") 200 to """{"media":2,"dry":${b.optBoolean("dry")}}""" else 500 to "{}" }
+        muat()
+        ket("Menu").performClick()
+        teks("Tag Manager").performClick()
+        teks("2 tag").assertExists()
+        teks("Studio Contoh").assertDoesNotExist()
+        jeda()
+        potret("media_tag")
+        ket("Menu pantai").performClick()
+        teks("Ganti foto").assertDoesNotExist()
+        teks("Hapus").performClick()
+        tungguTeks("Label ini hilang dari semua media. 2 media yang terdampak tetap ada")
+        potretSemua("media_tag_hapus")
+        teks("Hapus").performClick()
+        tunggu { kiriman.size == 2 && !vm.sibuk }
+        assertTrue(kiriman.all { (jalur, b) -> jalur == "/v1/labels" && b.getString("type") == "tag" && b.getJSONArray("ids").getInt(0) == 5 })
+        assertEquals(listOf(true, false), kiriman.map { it.second.has("dry") })
+
+        kiriman.clear()
+        teks("Pemeran").performClick()
+        teks("Tokoh A").assertExists()
+        layar.runOnUiThread { vm.gantiNamaKreator(4, "Tokoh B") }
+        tunggu { kiriman.size == 1 && !vm.sibuk }
+        assertEquals("character", kiriman[0].second.getString("type"))
+        // Ketuk = lihat medianya, lalu kembali ke layar ini.
+        teks("Tokoh A").performClick()
+        teks("1 media").assertExists()
+        ket("Kembali").performClick()
+        teks("Tag Manager").assertExists()
+
+        balasPost = { _, _ -> 404 to """{"error":"Alamat tidak ada"}""" }
+        ket("Menu Tokoh A").performClick()
+        teks("Hapus").performClick()
+        tungguTeks("Server perlu diperbarui supaya label ini bisa diubah.")
+    }
+
+    @Test
     fun ketuk_kreator_menyaring_dan_server_lama() {
         balasPost = { _, _ -> 404 to """{"error":"Alamat tidak ada"}""" }
         muat()

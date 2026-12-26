@@ -1,5 +1,6 @@
 package io.github.cafeisekai.reelmaster.remoter
 
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
@@ -242,10 +243,79 @@ class UjiPotret : ServerUji() {
     }
 
     @Test
+    fun formulir_campuran() {
+        pakaiKunci()
+        val isi = listOf("01.jpg" to "foto", "01.mp4" to "video", "02.jpg" to "foto", "02.mp4" to "video", "gerak.gif" to "video")
+        jawab = { m ->
+            when (m.jalur) {
+                "/api/jobs/14/form" -> balas(JSONObject().put("batch", "liburan").put("playlist", true).put("pisah", true).put("urutan", true)
+                    .put("catatan", "(1 arsip di dalamnya dilewati: Arsip rusak: bonus.zip)")
+                    .put("files", JSONArray(isi.map { (p, k) -> JSONObject().put("path", p).put("kind", if (p.endsWith(".mp4")) "video" else "image").put("kelompok", k).put("subs", JSONArray()) })).toString())
+                "/api/batch/liburan" -> balas("""{"ok":true,"error":null}""")
+                "/api/jobs/14/names" -> {
+                    val b = JSONObject(m.badan)
+                    val no = mutableMapOf<String, Int>()
+                    val urut = b.optJSONArray("urutan").teks()
+                    balas(JSONObject().put("clash", JSONArray()).put("files", JSONArray(isi.sortedBy { urut.indexOf(it.first) }.map { (p, k) ->
+                        val n = no.merge(if (b.has("pisah")) k else "", 1, Int::plus)
+                        JSONObject().put("path", p).put("name", b.optString(if (b.has("pisah") && k == "foto") "base_foto" else "base") + ".00$n." + p.substringAfter('.'))
+                            .apply { if (b.has("pisah")) put("kelompok", k) }
+                    })).toString())
+                }
+                "/v1/sync" -> balas("""{"items":[],"more":false}""")
+                else -> null
+            }
+        }
+        jobsWs = JSONArray().put(jobJson(14, "formulir", "menunggu"))
+        Reel.kemudi.bukaJob(14)
+        pasang { LayarRemoter() }
+        ada("arsip di dalamnya dilewati")
+        tunggu { KeadaanRemoter.formulir?.berkas != null }
+        KeadaanRemoter.formulir!!.let { it.ubah { it.dasar = "Senja" } }
+        val gulir = { teks: String -> layar.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(teks, substring = true)) }
+        gulir("Foto dan video tercampur")
+        ada("Foto jadi satu album, video jadi satu Daftar Putar.")
+        ada("GIF dan WebP bergerak ikut kelompok video")
+        tunggu { KeadaanRemoter.formulir!!.let { it.pratinjau?.untuk == it.permintaanNama } }
+        gulir("Foto: satu album, 2 gambar")
+        potret("remoter-formulir-campuran")
+        gulir("Video: satu playlist, 3 file")
+        gulir("Senja.003.gif")
+        potret("remoter-formulir-campuran-nama")
+        // Seret GIF dari nomor 3 ke nomor 1.
+        // Selama jari menempel, penggulung tepi meminta bingkai terus: jam dijalankan manual.
+        val pegangan = layar.onNodeWithContentDescription("Seret gerak.gif")
+        val video = { KeadaanRemoter.formulir!!.urutanKini.filter { !it.endsWith(".jpg") } }
+        layar.mainClock.autoAdvance = false
+        pegangan.performTouchInput { down(center) }
+        var langkah = 0
+        while (video().first() != "gerak.gif" && langkah++ < 200) {
+            pegangan.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, -8f), 16) }
+            layar.mainClock.advanceTimeByFrame()
+        }
+        layar.mainClock.advanceTimeBy(100)
+        potret("remoter-formulir-seret")
+        pegangan.performTouchInput { up() }
+        layar.mainClock.autoAdvance = true
+        layar.waitForIdle()
+        assertEquals(listOf("gerak.gif", "01.mp4", "02.mp4"), KeadaanRemoter.formulir!!.urutan!!.filter { !it.endsWith(".jpg") })
+        tunggu { KeadaanRemoter.formulir!!.let { it.pratinjau?.untuk == it.permintaanNama } }
+        assertEquals("Senja.001.gif", KeadaanRemoter.formulir!!.pratinjau!!.berkas.single { it.path == "gerak.gif" }.nama)
+        gulir("Kembalikan urutan semula")
+        layar.onNodeWithText("Kembalikan urutan semula").performClick()
+        gulir("Foto dan video tercampur")
+        layar.onNodeWithText("Jangan dikelompokkan").performClick()
+        ada("File tampil sendiri-sendiri di ReelOFF.")
+        tunggu { KeadaanRemoter.formulir!!.let { it.pratinjau?.untuk == it.permintaanNama } }
+        assertEquals("""{"base":"Senja"}""", masuk.last { it.jalur.endsWith("/names") }.badan)
+        SimpananIsian.hapus(14)
+    }
+
+    @Test
     fun sandi_arsip() {
         pakaiKunci()
         jawab = { balas("""{"id":3}""") }
-        jobsWs = JSONArray().put(jobJson(3, "ekstrak", "menunggu", "Sandi arsip diperlukan: reelctl sandi 3"))
+        jobsWs = JSONArray().put(jobJson(3, "ekstrak", "menunggu", "Sandi arsip belum cocok untuk bab/bab2.rar (isi - untuk melewatinya): reelctl sandi 3"))
         Reel.kemudi.bukaJob(3)
         // Kursor isian di dalam dialog membuat jam uji tidak pernah diam: majukan sendiri.
         layar.mainClock.autoAdvance = false

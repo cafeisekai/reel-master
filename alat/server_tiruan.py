@@ -36,6 +36,7 @@ def job(i, stage, status, note, batch=None, files=(), **k):
             "timer": False, "files": [{"name": n, "state": s} for n, s in files], "opsi": {"alat": "otomatis", "preset": None, "hardsub": None}, **k}
 
 
+BERKAS = [(f"video/{i:02d}.mkv", "video") for i in range(1, 5)] + [("foto/a.jpg", "image"), ("foto/b.jpg", "image"), ("gerak.gif", "image")]
 JOBS = [
     job(9, "unduh", "jalan", "unduh 42%  0.31 GB", "senja-2026"),
     job(8, "formulir", "menunggu", "Isi formulir: reelctl isi 8"),
@@ -75,7 +76,7 @@ VPS = {
     "/api/presets": lambda: {"sibuk": True, "presets": PRESET},
     "/api/fonts": lambda: {"fonts": [{"nama": "Noto Sans", "berkas": None}, {"nama": "DejaVu Sans", "berkas": None}]},
     "/api/jalur": lambda: {"upload": 2, "maks": 4, "titip": "pikpak:reel-titipan"},
-    "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {d: {"8": 14700, "10": 10890} for d in ("2D", "3D", "Real")}, "terukur": {"2D": True, "3D": False, "Real": True}, "saran_di_atas": 10800}, "files": [{"path": "video/01.mkv", "kind": "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"]}, {"path": "sampul.jpg", "kind": "image", "subs": []}]},
+    "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "pisah": True, "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {d: {"8": 14700, "10": 10890} for d in ("2D", "3D", "Real")}, "terukur": {"2D": True, "3D": False, "Real": True}, "saran_di_atas": 10800}, "urutan": True, "files": [{"path": p, "kind": k, "kelompok": "foto" if p.endswith("jpg") else "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"] if p == "video/01.mkv" else []} for p, k in BERKAS]},
 }
 
 
@@ -122,7 +123,7 @@ class Tangani(BaseHTTPRequestHandler):
         j = urlsplit(self.path).path
         if not self.sah():
             return self.kirim(401, {"error": "Kunci salah", "detail": "Kunci salah"})
-        if j == "/v1/creator":
+        if j in ("/v1/creator", "/v1/labels"):
             return self.kirim(200, {"id": 1, "deleted": 1, "media": 6, "name": badan.get("name"), "dry": badan.get("dry", False)})
         if j == "/v1/playlist":
             if badan["action"] == "remove":
@@ -133,8 +134,13 @@ class Tangani(BaseHTTPRequestHandler):
         if j.startswith("/v1/"):
             return self.kirim(400, {"error": "Tidak ada label"})
         if j.endswith("/names"):
-            b = badan.get("base") or ""
-            return self.kirim(200, {"files": [{"path": "video/01.mkv", "name": f"{b}.001.mp4" if b else "01.mp4"}, {"path": "sampul.jpg", "name": f"{b}.002.jpg" if b else "sampul.jpg"}], "clash": []})
+            no, isi = {}, []
+            for p in badan.get("urutan") or [p for p, _ in BERKAS]:
+                k = ("foto" if p.endswith("jpg") else "video") if badan.get("pisah") else ""
+                no[k] = no.get(k, 0) + 1
+                b, ext = badan.get("base_foto" if k == "foto" else "base") or "", p.rsplit(".", 1)[1].replace("mkv", "mp4")
+                isi.append({"path": p, "name": f"{b}.{no[k]:03d}.{ext}" if b else p.split("/")[-1], **({"kelompok": k} if k else {})})
+            return self.kirim(200, {"files": isi, "clash": []})
         return self.kirim(200, VPS[j]() if j in VPS else {})
 
     def berkas(self, jalur, jenis):

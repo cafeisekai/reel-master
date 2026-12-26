@@ -84,11 +84,11 @@ class UjiTambah : ServerUji() {
 }
 
 class UjiFormulir : ServerUji() {
-    private fun server(playlist: Boolean = false, kecepatan: Boolean = false, simpan: () -> MockResponse = { balas("""{"id":5}""") }) {
+    private fun server(playlist: Boolean = false, kelompok: List<String> = emptyList(), kecepatan: Boolean = false, simpan: () -> MockResponse = { balas("""{"id":5}""") }) {
         jawab = { m ->
             when (m.jalur) {
                 "/api/jobs/5/form" ->
-                    if (m.metode == "GET") balas("""{"batch":"awal",${if (playlist) "\"playlist\":true," else ""}${if (kecepatan) "\"kecepatan\":{\"pilihan\":[8,10],\"preset\":{\"2D\":8}}," else ""}"files":[{"path":"a.mkv","kind":"video","subs":["ind","eng"]},{"path":"b.jpg","kind":"image","subs":[]}]}""")
+                    if (m.metode == "GET") balas("""{"batch":"awal",${if (playlist) "\"playlist\":true," else ""}${if (kecepatan) "\"kecepatan\":{\"pilihan\":[8,10],\"preset\":{\"2D\":8}}," else ""}${if (kelompok.isEmpty()) "" else "\"pisah\":true,\"urutan\":true,"}"files":[{"path":"a.mkv","kind":"video",${kelompok.getOrNull(0)?.let { "\"kelompok\":\"$it\"," }.orEmpty()}"subs":["ind","eng"]},{"path":"b.jpg","kind":"image",${kelompok.getOrNull(1)?.let { "\"kelompok\":\"$it\"," }.orEmpty()}"subs":[]}]}""")
                     else simpan()
                 "/api/jobs/5/names" -> balas("""{"files":[{"path":"a.mkv","name":"Judul.001.mp4"}],"clash":[]}""")
                 "/api/jobs/5/frame" -> balas("""{"image":"data:image/jpeg;base64,AAAA","missing_fonts":["Font X"]}""")
@@ -160,6 +160,80 @@ class UjiFormulir : ServerUji() {
         f.berkas = f.berkas!!.take(1)
         assertEquals("satu file", false, f.badan().has("playlist"))
         SimpananIsian.hapus(5)
+    }
+
+    @Test
+    fun campuran_dipisah_dengan_nama_sendiri_sendiri() = runBlocking {
+        pakaiKunci()
+        server(playlist = true, kelompok = listOf("video", "foto"))
+        val f = KeadaanFormulir(5)
+        f.muat()
+        assertTrue(f.campuran && f.pisah)
+        assertEquals("", f.namaFoto)
+        f.ubah { f.dasar = "Judul" }
+        assertEquals("nama foto mengikuti", "Judul Foto", f.badan().getString("base_foto"))
+        assertEquals(true to false, f.badan().getBoolean("pisah") to f.badan().has("playlist"))
+        f.muatNama()
+        sama("""{"base":"Judul","pisah":true,"base_foto":"Judul Foto"}""", masuk.last { it.jalur == "/api/jobs/5/names" }.badan)
+        f.cekBatch = "awal" to null
+        f.ubah { f.dim = "2D"; f.dasarFoto = "" }
+        assertEquals("nama foto berubah, pratinjau basi", "Menunggu pratinjau nama", f.kurang())
+        val lagi = KeadaanFormulir(5)
+        lagi.muat()
+        assertEquals("sengaja dikosongkan tetap kosong", "", lagi.badan().getString("base_foto"))
+
+        lagi.ubah { lagi.kelompokkan = Kelompokkan.CAMPUR }
+        assertEquals(false to true, lagi.badan().has("pisah") to lagi.badan().getBoolean("playlist"))
+        lagi.ubah { lagi.kelompokkan = Kelompokkan.JANGAN }
+        val terakhir = KeadaanFormulir(5)
+        terakhir.muat()
+        assertEquals(false to false, terakhir.badan().has("pisah") to terakhir.badan().getBoolean("playlist"))
+        SimpananIsian.hapus(5)
+    }
+
+    @Test
+    fun urutan_dipindah_dikirim_dan_diingat() = runBlocking {
+        assertEquals(listOf("c", "a", "b"), pindahkan(listOf("a", "b", "c"), "c", "a"))
+        assertEquals(listOf("b", "c", "a"), pindahkan(listOf("a", "b", "c"), "a", "c"))
+        assertEquals(listOf("a"), pindahkan(listOf("a"), "a", "z"))
+        pakaiKunci()
+        server(playlist = true, kelompok = listOf("video", "video"))
+        val f = KeadaanFormulir(5)
+        f.muat()
+        f.pratinjau = Pratinjau("", listOf(NamaBaru("a.mkv", "Judul.001.mp4", ""), NamaBaru("b.jpg", "Judul.002.jpg", "")), emptyList())
+        assertEquals("nama asli tidak bernomor", false, f.bisaUrut(""))
+        f.ubah { f.dasar = "Judul" }
+        assertTrue(f.bisaUrut(""))
+        f.keNomor("b.jpg", 1)
+        assertEquals("nama ikut pindah sebelum server menjawab", listOf("b.jpg" to "Judul.001.jpg", "a.mkv" to "Judul.002.mp4"), f.barisNama()[""]!!.map { it.path to it.nama })
+        val lagi = KeadaanFormulir(5)
+        lagi.muat()
+        assertEquals("""["b.jpg","a.mkv"]""", lagi.badan().getJSONArray("urutan").toString())
+        assertTrue("\"urutan\"" in lagi.permintaanNama)
+        lagi.keNomor("a.mkv", 99) // sudah paling akhir
+        lagi.pratinjau = f.pratinjau
+        lagi.keNomor("a.mkv", 1)
+        assertEquals("kembali ke urutan semula", false, lagi.badan().has("urutan"))
+        lagi.keNomor("a.mkv", 2)
+        SimpananIsian.simpan(5, SimpananIsian.ambil(5)!!.put("urutan", org.json.JSONArray(listOf("b.jpg", "lain.mkv"))))
+        val berubah = KeadaanFormulir(5)
+        berubah.muat()
+        assertNull("isi job berubah", berubah.urutan)
+        SimpananIsian.hapus(5)
+    }
+
+    @Test
+    fun satu_jenis_dan_mesin_lama_memakai_sakelar() = runBlocking {
+        pakaiKunci()
+        for (kelompok in listOf(listOf("video", "video"), emptyList())) { // video + GIF, lalu mesin lama
+            server(playlist = true, kelompok = kelompok)
+            val f = KeadaanFormulir(5)
+            f.muat()
+            f.ubah { f.dasar = "Judul" }
+            assertEquals(false, f.campuran)
+            assertEquals(false to true, f.badan().has("pisah") to f.badan().getBoolean("playlist"))
+            SimpananIsian.hapus(5)
+        }
     }
 
     @Test

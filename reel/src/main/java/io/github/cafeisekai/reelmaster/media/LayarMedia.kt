@@ -102,6 +102,7 @@ fun LayarMedia(saatPilihLokasi: () -> Unit) {
                 )
             }
             tempat == Tempat.Kreator -> KreatorManager(vm)
+            tempat == Tempat.Tag -> KreatorManager(vm, vm.jenisTag)
             tempat is Tempat.Potong -> PotongFoto(vm, tempat)
             // Penampil menutup daftar; daftar tidak digambar di belakangnya.
             penampil -> Penampil(vm, isi.media)
@@ -118,11 +119,7 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
     val memilih = vm.pilih.isNotEmpty()
     val folder = db.folder[vm.folder]
     val kreatorSaja = vm.dariKreator && vm.saring.label.isNotEmpty()
-    fun keKreator() {
-        vm.saring = Saring()
-        vm.dariKreator = false
-        vm.tempat = Tempat.Kreator
-    }
+    fun keKreator() = vm.kembaliKePengelola()
 
     // Yang terakhir dipasang ditangani lebih dulu: pilihan, lalu pencarian, lalu naik folder.
     BackHandler(folder != null) { vm.bukaFolder(folder?.induk.orEmpty()) }
@@ -200,9 +197,10 @@ private fun MenuTitik(vm: MediaVm, pilihSemua: () -> Unit, adaMedia: Boolean) = 
             f()
         }
         DropdownMenuItem(
-            { Text("Kreator Manager") }, tutupLalu { vm.tempat = Tempat.Kreator; vm.dariKreator = false },
+            { Text("Kreator Manager") }, tutupLalu { vm.bukaPengelola(Tempat.Kreator) },
             leadingIcon = { Ikon(R.drawable.lucide_users, null) },
         )
+        DropdownMenuItem({ Text("Tag Manager") }, tutupLalu { vm.bukaPengelola(Tempat.Tag) }, leadingIcon = { Ikon(R.drawable.lucide_tags, null) })
         DropdownMenuItem({ Text("Pilih semua") }, tutupLalu(pilihSemua), leadingIcon = { Ikon(R.drawable.lucide_check_check, null) }, enabled = adaMedia)
         DropdownMenuItem(
             { Text(if (vm.kisi) "Tampilan daftar" else "Tampilan kisi") }, tutupLalu { vm.gantiKisi(!vm.kisi) },

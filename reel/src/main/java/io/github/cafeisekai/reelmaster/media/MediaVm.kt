@@ -58,10 +58,13 @@ data class PratinjauTambah(val baris: List<Pair<String, String>>, val bentrok: S
 sealed interface Tempat {
     data object Daftar : Tempat
     data object Kreator : Tempat
+    /** Tag Manager: tag, pemeran, dan negara. */
+    data object Tag : Tempat
     data class Potong(val id: Int, val gambar: Bitmap) : Tempat
 }
 
 private const val SERVER_LAMA = "Server perlu diperbarui supaya kreator bisa diubah."
+private const val SERVER_LAMA_TAG = "Server perlu diperbarui supaya label ini bisa diubah."
 private const val SERVER_LAMA_PLAYLIST = "Server perlu diperbarui supaya playlist bisa diubah."
 
 /** Seluruh keadaan Media ReelOFF. Hidup selama Activity, jadi tidak hilang saat pindah tab. */
@@ -88,6 +91,10 @@ class MediaVm : ViewModel() {
     var tempat by mutableStateOf<Tempat>(Tempat.Daftar)
     /** Daftar media dibuka dari Kreator Manager: tombol kembali ke sana. */
     var dariKreator by mutableStateOf(false)
+    /** Layar yang dituju tombol kembali itu. */
+    private var pengelola: Tempat = Tempat.Kreator
+    /** Jenis label yang tampil di Tag Manager. */
+    var jenisTag by mutableStateOf("tag")
     var cariKreator by mutableStateOf("")
     var urutJumlah by mutableStateOf(false)
     var pilihKreator by mutableStateOf(emptySet<Int>())
@@ -342,53 +349,84 @@ class MediaVm : ViewModel() {
         return true
     }
 
-    fun gantiNamaKreator(id: Int, nama: String) = kirim(
-        "/v1/creator", listOf(badan("action" to "rename", "id" to id, "name" to nama)), "Nama kreator diganti",
-        gagal = { e ->
-            val lain = (e as? GalatServer)?.takeIf { it.kode == 409 }?.data?.optInt("id") ?: 0
-            if (lain > 0 && lain in db.label) {
-                // Nama kembar: tawarkan gabung ke kreator pemilik nama itu.
-                siapGabung(id, lain)
-                true
-            } else serverLama(e)
-        },
-    )
+    fun bukaPengelola(t: Tempat) {
+        if (t != pengelola) { cariKreator = ""; pilihKreator = emptySet() }
+        pengelola = t
+        dariKreator = false
+        tempat = t
+    }
+
+    fun kembaliKePengelola() {
+        saring = Saring()
+        dariKreator = false
+        tempat = pengelola
+    }
+
+    private fun jenisDari(id: Int?) = db.label[id]?.jenis ?: "actor"
+    private fun lamaUntuk(jenis: String) = if (jenis == "actor") SERVER_LAMA else SERVER_LAMA_TAG
+
+    /** Kreator tetap memakai alamat lamanya, jadi server lama pun bisa. */
+    private fun alamatLabel(jenis: String) = if (jenis == "actor") "/v1/creator" else "/v1/labels"
+    private fun JSONObject.untuk(jenis: String) = apply { if (jenis != "actor") put("type", jenis) }
+
+    fun gantiNamaKreator(id: Int, nama: String) {
+        val jenis = jenisDari(id)
+        kirim(
+            alamatLabel(jenis), listOf(badan("action" to "rename", "id" to id, "name" to nama).untuk(jenis)), "Nama ${sebutan(jenis)} diganti",
+            gagal = { e ->
+                val lain = (e as? GalatServer)?.takeIf { it.kode == 409 }?.data?.optInt("id") ?: 0
+                if (lain > 0 && lain in db.label) {
+                    // Nama kembar: tawarkan gabung ke pemilik nama itu.
+                    siapGabung(id, lain)
+                    true
+                } else serverLama(e, lamaUntuk(jenis))
+            },
+        )
+    }
 
     /** Buka konfirmasi gabung, lalu minta server menghitung media yang pindah. */
-    fun siapGabung(id: Int, ke: Int) = hitung(Jendela.Gabung(id, ke), listOf(badan("action" to "merge", "id" to id, "into" to ke, "dry" to true))) {
+    fun siapGabung(id: Int, ke: Int) = hitung(jenisDari(id), Jendela.Gabung(id, ke), listOf(badan("action" to "merge", "id" to id, "into" to ke, "dry" to true))) {
         Jendela.Gabung(id, ke, it)
     }
 
     fun siapHapusKreator(ids: List<Int>) = hitung(
-        Jendela.HapusKreator(ids),
+        jenisDari(ids.firstOrNull()), Jendela.HapusKreator(ids),
         ids.chunked(MAKS_LABEL).map { badan("action" to "delete", "ids" to JSONArray(it), "dry" to true) },
         // Lebih dari satu bagian: jumlah dari server bisa terhitung ganda, pakai hitungan sendiri.
     ) { Jendela.HapusKreator(ids, if (ids.size > MAKS_LABEL) mediaTerdampak(db, ids.toSet()) else it) }
 
-    private fun hitung(awal: Jendela, badan: List<JSONObject>, hasil: (Int) -> Jendela) {
+    private fun hitung(jenis: String, awal: Jendela, badan: List<JSONObject>, hasil: (Int) -> Jendela) {
         tugasHitung?.cancel()
         buka(awal)
         tugasHitung = viewModelScope.launch {
             try {
                 var n = 0
-                for (b in badan) n += Reel.jaringan.worker("/v1/creator", b).getInt("media")
+                for (b in badan) n += Reel.jaringan.worker(alamatLabel(jenis), b.untuk(jenis)).getInt("media")
                 if (jendela == awal) jendela = hasil(n)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!serverLama(e)) tangani(e)
+                if (!serverLama(e, lamaUntuk(jenis))) tangani(e)
             }
         }
     }
 
-    fun gabung(id: Int, ke: Int) = kirim(
-        "/v1/creator", listOf(badan("action" to "merge", "id" to id, "into" to ke)), "Kreator digabung", gagal = { serverLama(it) },
-    ) { pilihKreator = emptySet() }
+    fun gabung(id: Int, ke: Int) {
+        val jenis = jenisDari(id)
+        kirim(
+            alamatLabel(jenis), listOf(badan("action" to "merge", "id" to id, "into" to ke).untuk(jenis)),
+            "${sebutan(jenis).replaceFirstChar(Char::uppercase)} digabung", gagal = { serverLama(it, lamaUntuk(jenis)) },
+        ) { pilihKreator = emptySet() }
+    }
 
-    fun hapusKreator(ids: List<Int>) = kirim(
-        "/v1/creator", ids.chunked(MAKS_LABEL).map { badan("action" to "delete", "ids" to JSONArray(it)) },
-        if (ids.size == 1) "Kreator dihapus" else "${ids.size} kreator dihapus", gagal = { serverLama(it) },
-    ) { pilihKreator = emptySet() }
+    fun hapusKreator(ids: List<Int>) {
+        val jenis = jenisDari(ids.firstOrNull())
+        val sebut = sebutan(jenis)
+        kirim(
+            alamatLabel(jenis), ids.chunked(MAKS_LABEL).map { badan("action" to "delete", "ids" to JSONArray(it)).untuk(jenis) },
+            if (ids.size == 1) "${sebut.replaceFirstChar(Char::uppercase)} dihapus" else "${ids.size} $sebut dihapus", gagal = { serverLama(it, lamaUntuk(jenis)) },
+        ) { pilihKreator = emptySet() }
+    }
 
     /** [jpeg] null = hapus foto. */
     fun kirimFoto(id: Int, jpeg: ByteArray?) = kirim(

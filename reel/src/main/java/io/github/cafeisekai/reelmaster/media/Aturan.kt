@@ -102,6 +102,9 @@ data class BarisLabel(val jenis: String, val nama: String, val awal: Keadaan) {
     val kunci get() = kunciLabel(jenis, nama)
 }
 
+/** "kreator", "tag", ...: untuk disebut di tengah kalimat. */
+fun sebutan(jenis: String?) = JENIS_LABEL.firstOrNull { it.first == jenis }?.second?.lowercase() ?: "label"
+
 /** Semua label beserta keadaannya pada media terpilih. */
 fun barisLabel(db: Db, ids: Collection<String>): List<BarisLabel> {
     val jumlah = HashMap<Int, Int>()
@@ -133,12 +136,13 @@ fun perubahanLabel(baris: List<BarisLabel>, dipilih: Map<String, Keadaan>): Peru
 
 data class Kreator(val id: Int, val nama: String, val avatar: String?, val jumlah: Int)
 
-fun daftarKreator(db: Db, cari: String = "", menurutJumlah: Boolean = false): List<Kreator> {
+/** Label sejenis beserta jumlah medianya. [jenis] seperti di [JENIS_LABEL]. */
+fun daftarKreator(db: Db, cari: String = "", menurutJumlah: Boolean = false, jenis: String = "actor"): List<Kreator> {
     val jumlah = HashMap<Int, Int>()
     for (m in db.media.values) for (l in m.label) jumlah.merge(l, 1, Int::plus)
     val dicari = kunciNama(cari)
     val urutNama = Comparator<Kreator> { a, b -> bandingAlami(a.nama, b.nama) }
-    return db.label.values.filter { it.jenis == "actor" && dicari in kunciNama(it.nama) }
+    return db.label.values.filter { it.jenis == jenis && dicari in kunciNama(it.nama) }
         .map { Kreator(it.id, it.nama, it.avatar, jumlah[it.id] ?: 0) }
         .sortedWith(if (menurutJumlah) compareByDescending<Kreator> { it.jumlah }.then(urutNama) else urutNama)
 }

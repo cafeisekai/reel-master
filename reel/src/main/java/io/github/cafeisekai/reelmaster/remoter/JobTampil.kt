@@ -61,6 +61,9 @@ private fun aksiDari(job: Job): Aksi? = when {
     else -> null
 }
 
+/** Nama arsip yang menunggu sandi; null dari mesin lama, yang tidak menyebutnya. */
+fun arsipBersandi(note: String): String? = Regex("^Sandi arsip .*?untuk (.+?)(?: \\(isi - [^)]*\\))?: reelctl").find(note)?.groupValues?.get(1)
+
 fun namaJob(job: Job): String {
     job.batch?.let { return it }
     val awal = job.src.firstOrNull() ?: return "Job"
@@ -75,7 +78,7 @@ fun uraikan(job: Job): Uraian {
     val aksi = aksiDari(job)
     val catatan = when (aksi) {
         Aksi.FORMULIR -> "Ketuk untuk mengisi formulir"
-        Aksi.SANDI -> "Arsip bersandi. Ketuk untuk mengisi sandi"
+        Aksi.SANDI -> "Arsip bersandi${arsipBersandi(job.note)?.let { ": $it" }.orEmpty()}. Ketuk untuk mengisi sandi"
         null -> job.note
     }
     return Uraian("#${job.id} ${namaJob(job)}", keadaan, catatan, aksi)

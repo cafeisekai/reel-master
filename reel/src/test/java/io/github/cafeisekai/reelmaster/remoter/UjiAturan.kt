@@ -88,6 +88,18 @@ class UjiAturan {
     }
 
     @Test
+    fun nama_arsip_bersandi_dan_judul_kelompok() {
+        assertEquals("a b.rar", arsipBersandi("Sandi arsip diperlukan untuk a b.rar: reelctl sandi 3"))
+        assertEquals("bab/x.zip", arsipBersandi("Sandi arsip belum cocok untuk bab/x.zip (isi - untuk melewatinya): reelctl sandi 3"))
+        assertNull(arsipBersandi("Sandi arsip diperlukan: reelctl sandi 3"))
+        assertEquals(Aksi.SANDI, uraikan(Job(1, "ekstrak", "menunggu", "Sandi arsip belum cocok untuk a.rar: reelctl sandi 1")).aksi)
+        assertEquals("Foto: satu album, 15 gambar", judulKelompok("foto", 15, true))
+        assertEquals("Video: satu playlist, 26 file", judulKelompok("video", 26, true))
+        assertEquals("Foto: 1 file, tampil sendiri", judulKelompok("foto", 1, true))
+        assertEquals("Video: 3 file, tampil sendiri-sendiri", judulKelompok("video", 3, false))
+    }
+
+    @Test
     fun saran_kecepatan_hanya_bila_lama() {
         val info = Kecepatan.baca(JSONObject("""{"pilihan":[8,10],"preset":{"2D":8,"Real":10},"detik":{"2D":{"8":14700,"10":10890},"Real":{"8":100,"10":74}},"terukur":{"2D":true,"Real":false},"saran_di_atas":10800}"""))!!
         assertEquals("Lebih dari 3 jam. Kecepatan 10 memangkasnya jadi sekitar 3 jam 2 menit, mutunya nyaris sama tetapi filenya bisa lebih besar.", info.saran("2D", null))
