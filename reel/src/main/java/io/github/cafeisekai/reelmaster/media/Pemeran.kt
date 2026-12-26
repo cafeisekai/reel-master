@@ -33,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -296,7 +297,8 @@ private fun FotoPenuh(sumber: Any, keterangan: String, saatTutup: () -> Unit) =
         var geser by remember { mutableStateOf(Offset.Zero) }
         var gagal by remember { mutableStateOf(false) }
         val k = LocalContext.current
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        // Surface supaya tombol dan teksnya ikut warna tema; Dialog tidak membawanya.
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerHighest) { Box(Modifier.fillMaxSize()) {
             AsyncImage(
                 // Tanpa ini gambar dikecilkan ke ukuran layar dan buram saat diperbesar.
                 remember(sumber) { ImageRequest.Builder(k).data(sumber).size(Size.ORIGINAL).build() }, "Foto ukuran asli", Gambar.pemuat(k),
@@ -315,5 +317,5 @@ private fun FotoPenuh(sumber: Any, keterangan: String, saatTutup: () -> Unit) =
             if (gagal) Text("Foto tidak bisa dimuat. Periksa internet, lalu buka lagi.", Modifier.align(Alignment.Center).padding(32.dp), textAlign = TextAlign.Center)
             TombolIkon(R.drawable.lucide_x, "Tutup foto", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp), saatKlik = saatTutup)
             Text(keterangan, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), style = MaterialTheme.typography.bodySmall)
-        }
+        } }
     }

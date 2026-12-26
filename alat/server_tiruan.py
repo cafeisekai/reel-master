@@ -132,6 +132,8 @@ class Tangani(BaseHTTPRequestHandler):
             s = {v: k for k, v in SERI.items()}[badan["series_id"]]
             it = [{"id": x, "name": f"{NAMA[s]}.Part-{7 + n:02d}.{'jpg' if int(x[1:]) % 3 == 2 else 'mp4'}", "part_no": 7 + n} for n, x in enumerate(badan["ids"])]
             return self.kirim(200, {"dry": badan.get("dry", False), "added": len(it), "title": NAMA[s], "items": it, "conflicts": []})
+        if j == "/v1/avatar":
+            return self.kirim(200, {"label_id": badan["label_id"], "avatar": "0" * 16})
         if j == "/v1/person":
             ORANG.update({k: badan[k] for k in ("bio", "alias")})
             return self.kirim(200, {"id": badan["id"], "person": ORANG})
