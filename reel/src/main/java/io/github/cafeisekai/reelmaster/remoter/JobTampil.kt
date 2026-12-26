@@ -19,6 +19,10 @@ data class Job(
     val alat: String = "otomatis",
     val preset: String? = null,
     val hardsub: Boolean? = null,
+    /** Formulir lebih awal: false = boleh diisi, true = sudah diisi; null = di luar tahapnya atau mesin lama. */
+    val formulirAwal: Boolean? = null,
+    /** Yang perlu diketahui tentang isi job, misalnya file yang tidak ikut. */
+    val catatan: String? = null,
 )
 
 fun JSONArray?.objek(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
@@ -41,6 +45,8 @@ fun bacaJobs(data: JSONObject): List<Job> = data.optJSONArray("jobs").objek().ma
         alat = opsi.optString("alat", "otomatis"),
         preset = opsi.teksAtauNull("preset"),
         hardsub = if (opsi.isNull("hardsub")) null else opsi.optBoolean("hardsub"),
+        formulirAwal = if (j.has("formulir_awal")) j.optBoolean("formulir_awal") else null,
+        catatan = j.teksAtauNull("catatan"),
     )
 }
 
@@ -56,7 +62,7 @@ data class Uraian(val judul: String, val keadaan: String, val catatan: String, v
 
 private fun aksiDari(job: Job): Aksi? = when {
     job.status != "menunggu" -> null
-    job.stage == "formulir" -> Aksi.FORMULIR
+    job.stage == "formulir" -> if (job.timer) null else Aksi.FORMULIR // berwaktu = dicoba lagi sendiri
     job.stage == "ekstrak" && job.note.startsWith("Sandi arsip") -> Aksi.SANDI
     else -> null
 }
@@ -71,13 +77,16 @@ fun namaJob(job: Job): String {
     return awal.substringBefore('?').split('/').lastOrNull { it.isNotEmpty() } ?: "Job"
 }
 
+/** Awal catatan bila formulir yang diisi lebih dulu tidak cocok dengan isi job. */
+private const val FORMULIR_PERLU = "Formulir perlu diperiksa"
+
 /** Teks yang tampil untuk satu job. */
 fun uraikan(job: Job): Uraian {
     val tahap = TAHAP[job.stage] ?: job.stage
     val keadaan = if (job.stage == "selesai") "Selesai" else "$tahap · ${STATUS[job.status] ?: job.status}"
     val aksi = aksiDari(job)
     val catatan = when (aksi) {
-        Aksi.FORMULIR -> "Ketuk untuk mengisi formulir"
+        Aksi.FORMULIR -> if (job.note.startsWith(FORMULIR_PERLU)) job.note.substringBeforeLast(": reelctl") + ". Ketuk untuk memperbaikinya" else "Ketuk untuk mengisi formulir"
         Aksi.SANDI -> "Arsip bersandi${arsipBersandi(job.note)?.let { ": $it" }.orEmpty()}. Ketuk untuk mengisi sandi"
         null -> job.note
     }

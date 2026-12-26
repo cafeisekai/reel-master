@@ -50,6 +50,7 @@ adb shell am force-stop $P
 adb shell am start -W -n $UTAMA
 potret 01-file 10
 ketuk "Remoter"; potret 02-remoter
+ketuk "Ubah formulir"; potret 02b-formulir-awal 4; adb shell input keyevent BACK; sleep 2
 ketuk "Isi formulir"; potret 03-formulir 4; ketuk "Nama dasar video (kosong = nama asli)"; adb shell input text Senja; potret 03b-playlist 4
 adb shell input keyevent BACK; sleep 2
 if [ -n "$(letak "Nama dasar video (kosong = nama asli)")" ]; then

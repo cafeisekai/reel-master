@@ -192,6 +192,52 @@ class UjiFormulir : ServerUji() {
     }
 
     @Test
+    fun formulir_awal_dikirim_tanpa_isi_job_dan_bisa_diubah() = runBlocking {
+        pakaiKunci()
+        var isian = ""
+        jawab = { m ->
+            if (m.jalur != "/api/jobs/5/form") null
+            else if (m.metode == "GET") balas("""{"awal":true,"batch":"awal","files":[],"playlist":true,"pisah":true,"urutan":true,"kecepatan":{"pilihan":[8,10],"preset":{"2D":8},"detik":{},"terukur":{},"saran_di_atas":10800}$isian}""")
+            else balas("""{"id":5}""")
+        }
+        val f = KeadaanFormulir(5)
+        f.muat()
+        assertTrue(f.awal && f.pisah)
+        f.ubah { f.batch = "set-satu"; f.dasar = "Senja"; f.label = mapOf("tag" to "laut, malam"); f.kecepatan = 10 }
+        f.sandi = "rahasia"
+        f.cekBatch = "set-satu" to null
+        assertEquals("Pilih jenis 2D, 3D, atau Real", f.kurang())
+        f.ubah { f.dim = "2D" }
+        assertNull(f.kurang())
+        assertTrue("rahasia" !in SimpananIsian.ambil(5).toString())
+        f.kirim()
+        tunggu { !f.sibuk }
+        assertNull(f.galat)
+        val b = JSONObject(masuk.last { it.metode == "POST" }.badan)
+        sama(
+            """{"awal":true,"batch":"set-satu","folder_id":"","dim":"2D","base":"Senja","pisah":true,"base_foto":"Senja Foto","playlist":true,"kecepatan":10,
+                "sandi":"rahasia","subs":{},"labels":[{"type":"tag","name":"laut"},{"type":"tag","name":"malam"}]}""", b.toString(),
+        )
+        assertNull(SimpananIsian.ambil(5))
+
+        // Dibuka lagi: isinya dari mesin, dan pilihan lain ikut terbaca.
+        isian = ""","isian":{"batch":"set-satu","folder_id":"","dim":"3D","base":"Senja","base_foto":"Senja Foto","pisah":true,"playlist":true,"kecepatan":null,"labels":[{"type":"tag","name":"laut"},{"type":"tag","name":"malam"}]}"""
+        val lagi = KeadaanFormulir(5)
+        lagi.muat()
+        assertEquals(listOf("set-satu", "3D", "Senja", "laut, malam"), listOf(lagi.batch, lagi.dim, lagi.dasar, lagi.label["tag"]))
+        assertNull("tetap mengikuti nama dasar", lagi.dasarFoto)
+        assertEquals(Kelompokkan.PISAH, lagi.kelompokkan)
+        for ((p, m, harap) in listOf(Triple(false, true, Kelompokkan.CAMPUR), Triple(false, false, Kelompokkan.JANGAN))) {
+            isian = ""","isian":{"batch":"b","dim":"2D","base":"X","pisah":$p,"playlist":$m,"labels":[]}"""
+            val k = KeadaanFormulir(5)
+            k.muat()
+            assertEquals(harap, k.kelompokkan)
+            assertEquals(m, k.badan().getBoolean("playlist"))
+            assertTrue(!k.badan().has("pisah") && !k.badan().has("sandi"))
+        }
+    }
+
+    @Test
     fun urutan_dipindah_dikirim_dan_diingat() = runBlocking {
         assertEquals(listOf("c", "a", "b"), pindahkan(listOf("a", "b", "c"), "c", "a"))
         assertEquals(listOf("b", "c", "a"), pindahkan(listOf("a", "b", "c"), "a", "c"))

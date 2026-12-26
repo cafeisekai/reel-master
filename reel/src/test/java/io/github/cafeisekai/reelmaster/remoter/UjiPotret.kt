@@ -2,6 +2,7 @@ package io.github.cafeisekai.reelmaster.remoter
 
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
 import android.net.Uri
@@ -240,6 +241,37 @@ class UjiPotret : ServerUji() {
         potret("remoter-contoh-frame")
         daftar().performScrollToNode(hasText("Mulai olah"))
         potret("remoter-formulir-bawah")
+    }
+
+    @Test
+    fun formulir_awal() {
+        pakaiKunci()
+        jawab = { m ->
+            when (m.jalur) {
+                "/api/jobs/21/form" -> if (m.metode == "POST") balas("""{"id":21}""") else balas("""{"awal":true,"batch":"senja-2026","files":[],"playlist":true,"pisah":true,"urutan":true,"kecepatan":{"pilihan":[8,10],"preset":{"2D":8,"3D":8,"Real":8},"detik":{},"terukur":{}}}""")
+                "/api/batch/senja-2026" -> balas("""{"ok":true,"error":null}""")
+                "/v1/sync" -> balas("""{"items":[],"more":false}""")
+                else -> null
+            }
+        }
+        jobsWs = JSONArray().put(jobJson(21, "periksa", "antre").put("formulir_awal", false)).put(jobJson(22, "unduh", "jalan", "unduh 42%  0.31 GB").put("formulir_awal", true))
+        pasang { LayarRemoter() }
+        ada("Formulir sudah diisi, lanjut otomatis setelah diunduh")
+        ada("Ubah formulir")
+        potret("remoter-formulir-awal-daftar")
+        layar.onNodeWithText("Isi formulir").performClick()
+        ada("Job ini belum diunduh.")
+        val gulir = { teks: String -> layar.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(teks, substring = true)) }
+        KeadaanRemoter.formulir!!.let { it.ubah { it.dasar = "Senja"; it.dim = "2D" } }
+        gulir("Kelompokkan")
+        ada("Bila tercampur, foto jadi satu album")
+        potret("remoter-formulir-awal")
+        gulir("Simpan formulir")
+        tunggu { KeadaanRemoter.formulir!!.kurang() == null }
+        potret("remoter-formulir-awal-bawah")
+        layar.onNodeWithText("Simpan formulir").performClick()
+        tunggu { KeadaanRemoter.tampil == Tampil.Daftar }
+        assertTrue(masuk.none { it.jalur.endsWith("/names") })
     }
 
     @Test

@@ -124,6 +124,11 @@ Batas: `crf` 20–50, `mbr` 1000–12000, `kecepatan` 6–12, `tinggi` 480/720/1
 - `POST /api/jobs/{id}/names` dan `/form` menerima `"pisah":true` dan `"base_foto"` (opsional; tanpa isian = `base` + " Foto", `""` = nama asli tanpa album). Berlaku hanya bila isinya campuran; bila satu jenis, `playlist` yang dipakai. Balasan `names` lalu memuat `kelompok` per file.
 - `"urutan":true` di `GET /form` = mesin menerima `"urutan":["path",...]` di `/names` dan `/form`: semua path menurut urutan buatan pemakai. Isinya tidak cocok dengan isi job: 409.
 - Dipisah: tiap kelompok berisi lebih dari satu file mendapat `series_id` sendiri dan `part_no` mulai dari 1. ID media tetap mengikuti urutan file di job.
+- Formulir lebih awal (mesin sejak 1.4.0): selama job di tahap `periksa`, `unduh`, atau `ekstrak`, `/api/jobs` dan `/api/ws` memuat `"formulir_awal":false|true` (belum/sudah diisi). Tidak ada = mesin lama atau di luar tahapnya.
+  - `GET /form` lalu membalas `"awal":true`, `"files":[]`, dan `"isian":{...}` bila sudah pernah diisi. `isian` juga ada di formulir biasa bila isian awalnya ternyata tidak cocok; alasannya di `catatan`.
+  - `POST /form` dengan `"awal":true` menyimpan isian tanpa memulai olah. Boleh diulang sampai tahap formulir lewat. `"sandi"` (opsional) dicoba ke setiap arsip dan tidak pernah dikembalikan. `subs` dan `urutan` diabaikan.
+  - Setelah diunduh, mesin menyusun nama sendiri dan meneruskan job. Bila tidak bisa: catatan `Formulir perlu diperiksa: ...` dan job menunggu seperti biasa.
+- `"catatan"` di `/api/jobs` (opsional) = file yang tidak ikut pada job yang formulirnya diisi lebih awal.
 - `POST /api/jobs/{id}/sandi` boleh dipanggil berkali-kali; semua sandi yang pernah diisi dicoba ke setiap arsip. Catatan job: `Sandi arsip diperlukan untuk a.rar: reelctl sandi 3` atau `Sandi arsip belum cocok untuk …`. Untuk arsip di dalam arsip ada `(isi - untuk melewatinya)`.
 - `POST /api/jobs/{id}/form` menerima `"kecepatan":8|10` (opsional, tanpa isian = ikut preset).
 - `GET /api/jalur` → `{"upload":2,"maks":4,"titip":"pikpak:reel-titipan"}`; `POST` dengan `upload` dan/atau `titip` (`""` = tidak menitip, `null` = remote PikPak yang ada). Tidak ada = mesin lama.
