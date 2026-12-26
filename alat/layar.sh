@@ -78,7 +78,7 @@ tahan() { # tekan lama, masuk mode pilih
 }
 tahan "Kereta Malam.Part-01.mp4"; ketuk "Playlist"; potret 10c-pilih-playlist 3
 ketuk "Hutan Lumut"; potret 10d-tambah-playlist 4; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2
-ketuk "Menu"; sleep 2; ketuk "Kreator Manager"; potret 10-kreator 4; adb shell input keyevent BACK; sleep 2
+ketuk "Menu"; sleep 2; ketuk "Kreator Manager"; potret 10-kreator 4; ketuk "Studio Langit"; potret 10a2-ubah-kreator 4; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2
 ketuk "Menu"; sleep 2; ketuk "Pemeran Manager"; potret 10f-pemeran 4; ketuk "Rara"; potret 10g-ubah-pemeran 4
 ketuk "Foto utama"; potret 10h-foto-asli 4; ketuk "Tutup foto"; sleep 2
 ketuk "Atur foto bulat"; potret 10i-foto-bulat 4; adb shell input keyevent BACK; sleep 2

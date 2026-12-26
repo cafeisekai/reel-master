@@ -71,7 +71,7 @@ sealed interface Tempat {
 
 private const val SERVER_LAMA = "Server perlu diperbarui supaya kreator bisa diubah."
 private const val SERVER_LAMA_TAG = "Server perlu diperbarui supaya label ini bisa diubah."
-private const val SERVER_LAMA_PEMERAN = "Server perlu diperbarui supaya bio dan foto pemeran bisa disimpan."
+private const val SERVER_LAMA_PEMERAN = "Server perlu diperbarui supaya bio dan foto bisa disimpan."
 private const val SERVER_LAMA_PLAYLIST = "Server perlu diperbarui supaya playlist bisa diubah."
 
 /** Seluruh keadaan Media ReelOFF. Hidup selama Activity, jadi tidak hilang saat pindah tab. */
@@ -440,7 +440,7 @@ class MediaVm : ViewModel() {
     fun ubahPemeran(id: Int) {
         val l = db.label[id] ?: return
         viewModelScope.launch(Dispatchers.IO) { File(Reel.app.cacheDir, "pemeran").deleteRecursively() } // sisa isian sebelumnya
-        tempat = Tempat.UbahPemeran(IsianPemeran(id, l.nama, l.orang))
+        tempat = Tempat.UbahPemeran(IsianPemeran(id, l.nama, l.orang, l.jenis))
     }
 
     /** Foto yang baru dipilih disiapkan di HP: asli apa adanya, ditambah dua versi ringan. */
@@ -512,17 +512,18 @@ class MediaVm : ViewModel() {
                 val foto = JSONArray(isian.foto.map { badan("id" to it.id, "w" to it.lebar, "h" to it.tinggi) })
                 Reel.jaringan.worker("/v1/person", badan("id" to isian.id, "bio" to isian.bio.trim(), "alias" to JSONArray(isian.alias), "photos" to foto))
                 val utama = isian.foto.firstOrNull()
+                // Foto bulat yang sudah ada sebelum foto pertama dipasang sendiri, jadi tidak ditimpa.
                 val avatar = db.label[isian.id]?.avatar
                 if (utama == null) {
                     if (avatar != null && isian.awal.foto.isNotEmpty()) Reel.jaringan.worker("/v1/avatar", badan("label_id" to isian.id, "data" to null))
-                } else if (isian.bulatDari != utama.id && (avatar == null || utama.id != isian.awal.foto.firstOrNull()?.id)) {
+                } else if (isian.bulatDari != utama.id && (avatar == null || isian.awal.foto.firstOrNull().let { it != null && it.id != utama.id })) {
                     val g = gambarUtama(isian, utama)
                     val bulat = withContext(Dispatchers.Default) { fotoBulat(g, kotakBulat(g.width, g.height), g.hasAlpha()) }
                     Reel.jaringan.worker("/v1/avatar", badan("label_id" to isian.id, "data" to java.util.Base64.getEncoder().encodeToString(bulat)))
                 }
-                if ((tempat as? Tempat.UbahPemeran)?.isian === isian) tempat = Tempat.Pemeran
+                if ((tempat as? Tempat.UbahPemeran)?.isian === isian) tempat = isian.asal
                 sinkron()
-                tampilkan("Pemeran disimpan")
+                tampilkan("${sebutan(isian.jenis).replaceFirstChar(Char::uppercase)} disimpan")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

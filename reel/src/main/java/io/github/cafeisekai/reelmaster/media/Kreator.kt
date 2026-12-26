@@ -121,7 +121,7 @@ fun KreatorManager(vm: MediaVm, jenis: String = "actor") {
     BackHandler(memilih) { vm.pilihKreator = emptySet() }
 
     LayarReel(
-        if (kreator) "Kreator" else if (pemeran) "Pemeran Manager" else "Tag Manager",
+        if (kreator) "Kreator Manager" else if (pemeran) "Pemeran Manager" else "Tag Manager",
         keterangan = "${daftar.size} $sebut",
         saatKembali = { vm.tempat = Tempat.Daftar },
         bilah = if (memilih) ({
@@ -176,9 +176,9 @@ fun KreatorManager(vm: MediaVm, jenis: String = "actor") {
                     }
                     BarisKartu(
                         c.nama, i, daftar.size, keterangan = "${c.jumlah} media", depan = if (kreator || pemeran) ({ Foto(c.id, c.avatar) }) else null, terpilih = dipilih,
-                        belakang = { if (memilih) TandaPilih(dipilih) else MenuKreator(vm, c, if (kreator) ({ pilihFoto(c.id) }) else null, pemeran) },
+                        belakang = { if (memilih) TandaPilih(dipilih) else MenuKreator(vm, c, if (kreator) ({ pilihFoto(c.id) }) else null, kreator || pemeran) },
                         saatTahan = ::tekan,
-                    ) { if (memilih) tekan() else if (pemeran) vm.ubahPemeran(c.id) else vm.lihatKreator(c.id) }
+                    ) { if (memilih) tekan() else if (kreator || pemeran) vm.ubahPemeran(c.id) else vm.lihatKreator(c.id) }
                 }
             }
         }
@@ -186,16 +186,16 @@ fun KreatorManager(vm: MediaVm, jenis: String = "actor") {
 }
 
 @Composable
-private fun MenuKreator(vm: MediaVm, c: Kreator, gantiFoto: (() -> Unit)?, pemeran: Boolean) = Box {
+private fun MenuKreator(vm: MediaVm, c: Kreator, gantiFoto: (() -> Unit)?, orang: Boolean) = Box {
     var terbuka by remember { mutableStateOf(false) }
     TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu ${c.nama}") { terbuka = true }
     DropdownMenu(terbuka, onDismissRequest = { terbuka = false }) {
         @Composable
         fun butir(ikon: Int, teks: String, aksi: () -> Unit) =
             DropdownMenuItem({ Text(teks) }, { terbuka = false; aksi() }, leadingIcon = { Ikon(ikon, null) })
-        if (gantiFoto != null) butir(R.drawable.lucide_camera, "Ganti foto", gantiFoto)
-        if (pemeran) butir(R.drawable.lucide_images, "Lihat media") { vm.lihatKreator(c.id) }
-        if (gantiFoto != null && c.avatar != null) butir(R.drawable.lucide_image_off, "Hapus foto") { vm.buka(Jendela.HapusFoto(c.id)) }
+        if (gantiFoto != null) butir(R.drawable.lucide_camera, "Ganti foto bulat", gantiFoto)
+        if (orang) butir(R.drawable.lucide_images, "Lihat media") { vm.lihatKreator(c.id) }
+        if (gantiFoto != null && c.avatar != null) butir(R.drawable.lucide_image_off, "Hapus foto bulat") { vm.buka(Jendela.HapusFoto(c.id)) }
         butir(R.drawable.lucide_pencil, "Ganti nama") { vm.buka(Jendela.NamaKreator(c.id)) }
         butir(R.drawable.lucide_git_merge, "Gabungkan") { vm.buka(Jendela.PilihGabung(c.id)) }
         butir(R.drawable.lucide_trash_2, "Hapus") { vm.siapHapusKreator(listOf(c.id)) }
@@ -241,8 +241,7 @@ fun JendelaKreator(vm: MediaVm, j: Jendela) {
                 when {
                     !belum -> "${j.media} media pindah dari \"$asal\" ke \"$ke\", lalu \"$asal\" dihapus. " +
                         when (jenis) {
-                            "actor" -> "Foto \"$ke\" dipakai, atau foto \"$asal\" bila belum punya. "
-                            "character" -> "Isi \"$ke\" didahulukan, foto digabung sampai $MAKS_FOTO_ORANG, dan \"$asal\" jadi nama lain. "
+                            "actor", "character" -> "Isi \"$ke\" didahulukan, foto digabung sampai $MAKS_FOTO_ORANG, dan \"$asal\" jadi nama lain. "
                             else -> ""
                         } + "Tidak bisa dibatalkan." + akhiran()
                     galat != null -> galat
@@ -260,8 +259,7 @@ fun JendelaKreator(vm: MediaVm, j: Jendela) {
                 judul,
                 when {
                     !belum -> when (jenis) {
-                        "actor" -> "Label dan foto kreator hilang."
-                        "character" -> "Label, bio, dan foto pemeran hilang."
+                        "actor", "character" -> "Label, bio, dan foto ${sebutan(jenis)} hilang."
                         else -> "Label ini hilang dari semua media."
                     } + " ${j.media} media yang terdampak tetap ada. Tidak bisa dibatalkan." + akhiran()
                     galat != null -> galat
@@ -275,8 +273,8 @@ fun JendelaKreator(vm: MediaVm, j: Jendela) {
             "Hapus foto?", "Foto ${db.label[j.id]?.nama.orEmpty()} dihapus." + akhiran(), "Hapus", bahaya = true, sibuk = vm.sibuk, saatTutup = vm::tutup,
         ) { vm.kirimFoto(j.id, null) }
         is Jendela.BuangIsian -> DialogYakin(
-            "Buang perubahan?", "Perubahan pada pemeran ini belum disimpan.", "Buang", bahaya = true, saatTutup = vm::tutup,
-        ) { vm.tutup(); vm.tempat = Tempat.Pemeran }
+            "Buang perubahan?", "Perubahan di halaman ini belum disimpan.", "Buang", bahaya = true, saatTutup = vm::tutup,
+        ) { vm.tutup(); (vm.tempat as? Tempat.UbahPemeran)?.let { vm.tempat = it.isian.asal } }
         else -> {}
     }
 }

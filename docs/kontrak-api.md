@@ -40,11 +40,12 @@ Dengan `dry` balasannya sama ditambah `"dry":true`, dan tidak ada yang berubah (
 ### `POST /v1/labels` (baru di 1.2.0)
 Sama persis dengan `/v1/creator`, untuk semua jenis label: tambahkan `"type"` = `tag`, `character` (Pemeran), `country` (Negara), atau `actor`. Label yang jenisnya beda ditolak 400. Worker lama membalas 404 `Alamat tidak ada`.
 
-### Pemeran (baru di 1.3.0)
-- `/v1/sync`: label punya isian `person`: `null`, atau `{"bio":"","alias":["..."],"photos":[{"id","w","h","size","type"}]}`. Foto pertama = foto utama. Server lama tidak mengirimnya.
+### Pemeran dan Kreator (Pemeran sejak 1.3.0, Kreator sejak 1.4.0)
+- `/v1/sync`: label Pemeran dan Kreator punya isian `person`: `null`, atau `{"bio":"","alias":["..."],"photos":[{"id","w","h","size","type"}]}`. Foto pertama = foto utama. Server lama tidak mengirimnya.
 - `PUT /v1/photo/:id/:ukuran` (kunci Admin): isi gambar mentah dengan `Content-Type` JPEG, PNG, atau WebP. `id` = 16 huruf heksadesimal acak buatan aplikasi; `ukuran` = `sedang` (1280 px, maks. 1,5 MB), `kecil` (480 px, maks. 200 KB), `asli` (maks. 25 MB). Alamat yang sudah berisi tidak ditimpa, jadi aman dikirim ulang.
 - `POST /v1/person` (kunci Admin): `{"id":1,"bio":"","alias":[],"photos":[{"id","w","h"}]}`. Isian yang tidak dikirim tidak berubah. Foto yang belum terunggah lengkap: 409. Bucket belum dipasang: 503.
 - `GET /v1/photo/:id/:ukuran`: tanpa kunci, isinya tidak pernah berganti.
+- `/v1/person` untuk Kreator di server lama ditolak 400.
 - `POST /v1/avatar` juga menerima Pemeran, untuk foto bulat 256x256.
 
 ## Mesin VPS: https://vps.cafeisekai.stream
