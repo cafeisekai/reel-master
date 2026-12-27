@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import io.github.cafeisekai.reelmaster.Reel
@@ -37,7 +38,8 @@ class MesinTiruan : MesinWeb {
     override fun tampilkan(tab: TabWeb?) {}
     override fun bukaPerisai(tab: TabWeb) {}
     override fun setelanPerisai() {}
-    override suspend fun kuki(url: String) = if ("rahasia.test" in url) "sesi=abc; b=2" else ""
+    var kukiTerabox = ""
+    override suspend fun kuki(url: String) = if ("rahasia.test" in url) "sesi=abc; b=2" else if ("terabox.com" in url) kukiTerabox else ""
     override suspend fun ua(tab: TabWeb) = "Firefox/162"
     override suspend fun hapusData() { catatan += "hapus" }
 
@@ -79,7 +81,7 @@ class UjiBrowser : ServerUji() {
 
     @Before
     fun pasangTiruan() {
-        Reel.app.getSharedPreferences("reel_browser", 0).edit().clear().commit()
+        for (n in listOf("reel_browser", "reel_akun")) Reel.app.getSharedPreferences(n, 0).edit().clear().commit()
         KeadaanBrowser.kosongkan()
         KeadaanBrowser.mesin = mesin
     }
@@ -234,7 +236,7 @@ class UjiBrowser : ServerUji() {
         assertEquals("link biasa tetap dibuka", false, KeadaanBrowser.cegat(asal, "https://rahasia.test/lain", false))
         assertTrue(KeadaanBrowser.cegat(asal, link, false))
         ada("Link Terabox")
-        ada("butuh cookie akunmu di Config sumber")
+        ada("Terabox butuh akun")
         potretSemua("browser-layanan")
 
         // Buka halamannya: tab sendiri, pengalihan di dalam layanan itu tidak ditawarkan lagi, Kembali pulang ke halaman asal.
@@ -272,6 +274,91 @@ class UjiBrowser : ServerUji() {
         KeadaanBrowser.tangkap("blob:https://mega.nz/1", "a.mp4", 0, true, asal)
         ada("Link Mega")
         assertEquals(mega, KeadaanBrowser.tangkapan!!.link)
+    }
+
+    @Test
+    fun akun_terabox_disalin_sendiri() {
+        assertEquals("ndus=abc", AKUN[0].ambil("lang=id; ndus=abc; x=1"))
+        assertEquals(null, AKUN[0].ambil("lang=id; ndus=; xndus=1"))
+        assertEquals("a=1; __pus=z", AKUN[1].ambil("a=1; __pus=z"))
+        for ((url, harap) in listOf(
+            "https://www.terabox.com/main" to true, "https://www.1024terabox.com/x" to true, "http://www.terabox.com/" to false,
+            "https://terabox.com.jahat.test/" to false, "https://jahatterabox.com/" to false,
+        )) assertEquals(url, harap, AKUN[0].punya(url))
+
+        pakaiKunci()
+        var tersimpan = ""
+        jawab = { m ->
+            when (m.jalur) {
+                "/api/sources" -> {
+                    if (m.metode == "POST") tersimpan = JSONObject(m.badan).getString("cookie")
+                    balas("""{"sources":[{"id":"s9","name":"Punyaku","domain":"terabox.com","tool":"otomatis","connections":6,"headers":["X-A"],"cookie":${tersimpan.isNotEmpty()}}]}""")
+                }
+                "/api/jobs" -> balas("""{"id":34,"akses":false}""")
+                else -> null
+            }
+        }
+        KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
+        pasang { LayarRemoter() }
+        ada("Cara mengambil file")
+        val mesin = KeadaanBrowser.mesin as MesinTiruan
+        KeadaanBrowser.buka("rahasia.test/daftar")
+        val link = "https://www.terabox.com/sharing/link?surl=AbC123"
+        assertTrue(KeadaanBrowser.cegat(KeadaanBrowser.aktif!!, link, false))
+        ada("masuk sekali di browser ini")
+        potretSemua("browser-akun")
+        assertEquals("belum masuk akun: tidak ada yang dikirim", emptyList<String>(), masuk.filter { it.metode == "POST" }.map { it.jalur })
+
+        // Masuk akun, lalu halamannya berganti: disalin sendiri dan linknya ditawarkan lagi.
+        layar.onNodeWithText("Masuk ke Terabox").performClick()
+        assertEquals("https://www.terabox.com/", KeadaanBrowser.aktif!!.url)
+        mesin.kukiTerabox = "lang=id; ndus=rahasia1; browserid=9"
+        KeadaanBrowser.sampai(KeadaanBrowser.aktif!!, "https://www.terabox.com/main")
+        ada("sudah tersambung ke VPS")
+        assertEquals(link, KeadaanBrowser.tangkapan!!.link)
+        val b = JSONObject(masuk.single { it.metode == "POST" }.badan)
+        assertEquals("hanya cookie yang dibutuhkan", "ndus=rahasia1", b.getString("cookie"))
+        assertEquals(listOf("s9", "Punyaku", "terabox.com", "6"), listOf(b.getString("id"), b.getString("name"), b.getString("domain"), "${b.getInt("connections")}"))
+
+        // Tidak dikirim ulang selama sama; dikirim lagi bila berganti sebelum job dibuat.
+        mesin.kukiTerabox = "ndus=rahasia2"
+        layar.onNodeWithText("Kirim ke Remoter").performClick()
+        ada("Job #34 masuk antrean.")
+        val pos = masuk.filter { it.metode == "POST" }
+        assertEquals(listOf("/api/sources", "/api/sources", "/api/jobs"), pos.map { it.jalur })
+        assertEquals("ndus=rahasia2", tersimpan)
+        assertEquals(false, "rahasia" in pos.last().badan)
+        // Yang tersimpan di HP hanya sidiknya.
+        assertEquals(false, "rahasia" in io.github.cafeisekai.reelmaster.Reel.app.getSharedPreferences("reel_akun", 0).all.toString())
+
+        // Formulir langsung dari browser, lalu kembali ke browser.
+        layar.onNodeWithText("Isi formulir").performClick()
+        ada("Formulir job #34")
+        layar.runOnUiThread { KeadaanRemoter.tutupFormulir("Formulir job #34 tersimpan.") }
+        ada("Formulir job #34 tersimpan.")
+        assertEquals(io.github.cafeisekai.reelmaster.remoter.Tampil.Browser, KeadaanRemoter.tampil)
+    }
+
+    @Test
+    fun geser_bilah_bawah_pindah_tab() {
+        pakaiKunci()
+        KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
+        pasang { LayarRemoter() }
+        ada("Cara mengambil file")
+        KeadaanBrowser.buka("satu.test")
+        KeadaanBrowser.tabBaru("dua.test")
+        ada("Isi https://dua.test")
+        fun geser(x: Float) = layar.onNodeWithText("Muat ulang").performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(x / 10, 0f)) }; up() }
+        geser(400f)
+        ada("Isi https://satu.test")
+        ada("1/2 · Situs satu.test")
+        geser(400f) // sudah paling kiri
+        assertEquals("https://satu.test", KeadaanBrowser.aktif!!.url)
+        geser(-400f)
+        ada("Isi https://dua.test")
+        assertEquals("geseran bukan ketukan", false, "ulang" in (KeadaanBrowser.mesin as MesinTiruan).catatan)
+        geser(20f)
+        assertEquals("https://dua.test", KeadaanBrowser.aktif!!.url)
     }
 
     @Test

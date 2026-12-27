@@ -62,6 +62,7 @@ fun HalamanSumber(m: ModelPengaturan) {
     LayarReel("Sumber per situs", saatKembali = m::kembali, pesan = { PesanMuatan(k.daftar, k.info) { k.info = null } }) { sela ->
         IsiMuatan(k.daftar, sela, k::muat) { data ->
             Keterangan("Link langsung, situs yt-dlp, dan remote rclone sudah jalan tanpa ini. Tambahkan hanya untuk situs yang perlu header, cookie, atau jumlah koneksi khusus.")
+            Keterangan("Terabox, UC, dan Pixeldrain terisi sendiri: masuk akunnya sekali lewat browser di Remoter.")
             data.forEach { s ->
                 Kartu {
                     Text(s.nama, style = MaterialTheme.typography.titleMedium)

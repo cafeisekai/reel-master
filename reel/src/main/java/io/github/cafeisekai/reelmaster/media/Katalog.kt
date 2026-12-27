@@ -306,12 +306,12 @@ fun jalurFolder(db: Db, id: String): List<Folder> {
 data class TujuanFolder(val id: String, val nama: String, val dalam: Int)
 
 /** Semua tujuan pindah, berurutan seperti pohon. [kecuali] dibuang beserta isinya. */
-fun pohonFolder(db: Db, kecuali: String? = null): List<TujuanFolder> {
+fun pohonFolder(db: Db, kecuali: Set<String> = emptySet()): List<TujuanFolder> {
     val anak = db.folder.values.sortedWith(urutNamaFolder).groupBy { it.induk }
     val hasil = mutableListOf(TujuanFolder("", "Media ReelOFF (paling atas)", 0))
     fun jalan(induk: String, dalam: Int) {
         for (f in anak[induk].orEmpty()) {
-            if (f.id == kecuali) continue
+            if (f.id in kecuali) continue
             hasil += TujuanFolder(f.id, f.nama, dalam)
             jalan(f.id, dalam + 1)
         }

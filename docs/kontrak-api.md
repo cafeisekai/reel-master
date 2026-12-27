@@ -19,8 +19,10 @@ Isian tiap media seperti sebelumnya, ditambah dua yang opsional:
 |---|---|
 | `{"action":"add","series_id":"...","ids":["m1"]}` (maks 1000) | `{"added":1,"series_id":"...","title":"Judul","items":[{"id":"m1","name":"Judul.004.jpg","part_no":4}]}` |
 | `{"action":"remove","ids":["m1"]}` (maks 1000) | `{"removed":1}`; media di luar playlist dibiarkan dan tidak dihitung |
+| `{"action":"order","series_id":"...","ids":["m2","m1"]}` (seluruh isi playlist, maks 1000) | `{"ordered":2,"series_id":"...","title":"Judul","items":[{"id":"m2","name":"Judul.001.jpg","part_no":1}]}`; `items` hanya yang berubah |
 
 - `add`: media diurutkan menurut nama, nomor lanjut dari part terbesar + 1. Judul, gaya (`.Part-01` atau `.001`), dan lebar nomor dibaca dari nama yang paling banyak dipakai part-nya. Media lama di playlist tidak berubah. Media dari playlist lain dipindahkan.
+- `order`: nomor part menjadi 1, 2, 3, dan seterusnya. Nama yang memakai pola playlist ikut bernomor baru, nama yang diganti sendiri tetap. Daftar yang tidak lengkap 409.
 - `"dry":true` pada `add` hanya menghitung: balasannya `{"dry":true,"series_id","title","items","conflicts":["nama bentrok"]}`.
 - Nama bentrok 409 `{"error":"Nama sudah digunakan","conflicts":[...]}`; sudah ada di playlist itu 400 `{"already":["id"]}`; playlist tidak ada 404.
 - `remove` mengosongkan `series_id` dan `part_no`; nama dan part lain tidak berubah.

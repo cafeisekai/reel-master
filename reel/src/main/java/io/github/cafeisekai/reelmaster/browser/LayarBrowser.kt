@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -96,6 +99,8 @@ import io.github.cafeisekai.reelmaster.ui.Lembar
 import io.github.cafeisekai.reelmaster.ui.SusunanKartu
 import io.github.cafeisekai.reelmaster.ui.TombolIkon
 import io.github.cafeisekai.reelmaster.ui.teksUkuran
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /** Browser di dalam Remoter. [saatTutup] = kembali ke antrean; tab tetap terbuka. */
 @Composable
@@ -123,6 +128,12 @@ internal fun LayarBrowser(saatTutup: () -> Unit) {
                 else -> k.mesin.Halaman(tab, Modifier.fillMaxSize())
             }
             if (!penuh && tab.progres < 100) LinearProgressIndicator({ tab.progres / 100f }, Modifier.fillMaxWidth().align(Alignment.TopCenter), drawStopIndicator = {})
+            if (!penuh) k.petunjukTab?.let { teks ->
+                LaunchedEffect(teks, tab) { delay(1500); k.petunjukTab = null }
+                Surface(Modifier.align(Alignment.BottomCenter).padding(16.dp), shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
+                    Text(teks, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             SnackbarHost(k.pesan, Modifier.align(Alignment.BottomCenter))
         }
         if (!penuh) {
@@ -231,7 +242,17 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
 
 /** Sama dengan bilah utama Reel Master: ikon di atas nama. */
 @Composable
-private fun BilahBawah(tab: TabWeb) = NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+private fun BilahBawah(tab: TabWeb) = NavigationBar(
+    // Geser ke samping untuk pindah tab, searah dengan gerakan jari.
+    Modifier.pointerInput(Unit) {
+        var jarak = 0f
+        detectHorizontalDragGestures({ jarak = 0f }, { if (abs(jarak) > 56.dp.toPx()) KeadaanBrowser.geserTab(if (jarak < 0) 1 else -1) }) { ubah, x ->
+            ubah.consume()
+            jarak += x
+        }
+    },
+    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+) {
     val k = KeadaanBrowser
     val memuat = tab.progres < 100
     Tindakan(R.drawable.lucide_arrow_left, "Mundur", aktif = tab.bisaMundur) { k.mesin.mundur(tab) }
@@ -315,10 +336,16 @@ private fun LembarTangkapan(t: Tangkapan) {
                     keterangan = "Perlu untuk situs yang butuh masuk akun. Dipakai VPS-mu untuk link ini saja, lalu dihapus setelah diunduh.",
                 ) { k.sertakanKuki = it }
             }
+            val akun = AKUN.firstOrNull { it.nama == layanan && perluAkun(it.nama) }
             if (layanan != null) Keterangan(
-                "VPS mengunduh sendiri dari $layanan." +
-                    if (perluAkun(layanan)) " $layanan butuh cookie akunmu di Config sumber." else "",
+                "VPS mengunduh sendiri dari $layanan." + if (akun == null) "" else when (k.statusAkun) {
+                    StatusAkun.DARI_BROWSER -> " Akun yang masuk di browser ini sudah tersambung ke VPS."
+                    StatusAkun.TERSIMPAN -> " Cookie akunmu sudah tersimpan di Config sumber."
+                    StatusAkun.BELUM -> " $layanan butuh akun: masuk sekali di browser ini, cookienya disalin sendiri ke VPS-mu."
+                    null -> " $layanan butuh akun."
+                },
             )
+            if (akun != null && k.statusAkun == StatusAkun.BELUM) FilledTonalButton({ k.masukAkun(t, akun) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text("Masuk ke $layanan") }
             k.galatKirim?.let { Keterangan(it, salah = true) }
             TombolKunci(k.galatKirim)
             Button({ k.kirim(listOf(t)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text(if (k.mengirim) "Mengirim…" else "Kirim ke Remoter") }
@@ -410,6 +437,7 @@ private fun salin(konteks: Context, teks: String) {
 private fun LembarTab() {
     val k = KeadaanBrowser
     Lembar("Tab", { k.daftarTab = false }) {
+        if (k.tabs.size > 1) Keterangan("Geser bilah bawah ke kiri atau kanan untuk pindah tab.", modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             items(k.tabs.size, key = { k.tabs[it].id }) { i ->
                 val t = k.tabs[i]

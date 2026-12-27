@@ -78,7 +78,8 @@ fun JendelaMedia(vm: MediaVm) {
             "Namanya tidak berubah dan medianya tetap ada. Nomor part lain tidak diubah." + akhiran(),
             "Keluarkan", sibuk = vm.sibuk, saatTutup = vm::tutup,
         ) { vm.keluarkanPlaylist(j.ids) }
-        is Jendela.Pindah -> LembarTujuan(vm, "Pindahkan ${j.ids.size} media ke", null) { vm.pindah(j.ids, it) }
+        Jendela.DaftarPlaylist -> LembarPlaylist(vm, "Urutkan playlist") { vm.urutkan(it) }
+        Jendela.TempelKe -> vm.potongan?.let { p -> LembarTujuan(vm, p) }
         is Jendela.Hapus -> DialogYakin(
             "Hapus ${j.ids.size} media?",
             "Media hilang dari ReelOFF dan tidak bisa dikembalikan dari aplikasi. File di Internet Archive tidak ikut terhapus." + akhiran(),
@@ -90,9 +91,6 @@ fun JendelaMedia(vm: MediaVm) {
             DialogTeks(
                 "Ganti nama folder", awal = f.nama, galat = galat, sibuk = vm.sibuk, periksa = ::periksaNama, saatTutup = vm::tutup,
             ) { vm.gantiNamaFolder(f.id, it) }
-        }
-        is Jendela.PindahFolder -> db.folder[j.id]?.let { f ->
-            LembarTujuan(vm, "Pindahkan folder \"${f.nama}\" ke", f.id) { vm.pindahFolder(f.id, it) }
         }
         is Jendela.HapusFolder -> db.folder[j.id]?.let { f ->
             DialogYakin(
@@ -222,8 +220,10 @@ fun ikonPlaylist(album: Boolean) = if (album) R.drawable.lucide_images else R.dr
 @Composable
 private fun LembarMenuPlaylist(vm: MediaVm, ids: List<String>) = Lembar("Playlist", vm::tutup) {
     val anggota = ids.filter { vm.db.media[it]?.dalamPlaylist == true }
+    val seri = anggota.mapNotNull { vm.db.media[it]?.seri }.distinct()
     Menu(
-        listOf(
+        listOfNotNull(
+            seri.singleOrNull()?.let { s -> Triple(R.drawable.lucide_layout_list, "Urutkan isi ${vm.playlist[s]?.judul.orEmpty()}") { vm.urutkan(s) } },
             Triple(R.drawable.lucide_list_plus, "Tambahkan ke playlist") { vm.buka(Jendela.PilihPlaylist(ids)) },
             Triple(R.drawable.lucide_circle_minus, "Keluarkan dari playlist (${anggota.size} media)") { vm.buka(Jendela.KeluarPlaylist(anggota)) },
         )
@@ -231,7 +231,12 @@ private fun LembarMenuPlaylist(vm: MediaVm, ids: List<String>) = Lembar("Playlis
 }
 
 @Composable
-private fun LembarPilihPlaylist(vm: MediaVm, ids: List<String>) = Lembar("Tambahkan ${ids.size} media ke", vm::tutup) {
+private fun LembarPilihPlaylist(vm: MediaVm, ids: List<String>) = LembarPlaylist(
+    vm, "Tambahkan ${ids.size} media ke", if (ids.size > MAKS_ID) "Sekali tambah paling banyak 1.000 media. Kurangi pilihan." else null,
+) { vm.siapTambahPlaylist(ids, it) }
+
+@Composable
+private fun LembarPlaylist(vm: MediaVm, judul: String, salah: String? = null, saatPilih: (String) -> Unit) = Lembar(judul, vm::tutup) {
     var cari by rememberSaveable { mutableStateOf("") }
     val semua = vm.playlist
     if (semua.isEmpty()) {
@@ -245,7 +250,7 @@ private fun LembarPilihPlaylist(vm: MediaVm, ids: List<String>) = Lembar("Tambah
         val dicari = kunciNama(cari)
         semua.values.filter { dicari in kunciNama(it.judul) }.sortedWith { a, b -> bandingAlami(a.judul, b.judul) }
     }
-    if (ids.size > MAKS_ID) Text("Sekali tambah paling banyak 1.000 media. Kurangi pilihan.", Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
+    if (salah != null) Text(salah, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
     KotakCari(cari, "Cari playlist", Modifier.padding(horizontal = 20.dp)) { cari = it }
     LazyColumn(
         Modifier.weight(1f, fill = false), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
@@ -254,8 +259,8 @@ private fun LembarPilihPlaylist(vm: MediaVm, ids: List<String>) = Lembar("Tambah
         itemsIndexed(tampil, key = { _, p -> p.id }) { i, p ->
             BarisKartu(
                 p.judul, i, tampil.size, keterangan = "${if (p.album) "Album" else "Daftar Putar"} · ${p.media.size} media",
-                ikon = ikonPlaylist(p.album), aktif = ids.size <= MAKS_ID,
-            ) { vm.siapTambahPlaylist(ids, p.id) }
+                ikon = ikonPlaylist(p.album), aktif = salah == null,
+            ) { saatPilih(p.id) }
         }
     }
 }
@@ -306,7 +311,6 @@ private fun LembarLabel(vm: MediaVm, ids: List<String>) = Lembar("Label ${ids.si
     var cari by rememberSaveable { mutableStateOf("") }
     val semua = awal + baru.values
     val ubah = perubahanLabel(semua, dipilih)
-    val dicari = kunciNama(cari)
 
     KotakCari(cari, "Cari label", Modifier.padding(horizontal = 20.dp)) { cari = it }
     LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)) {
@@ -321,8 +325,14 @@ private fun LembarLabel(vm: MediaVm, ids: List<String>) = Lembar("Label ${ids.si
                 cari = ""
             }
             JudulBagian(judul)
+            OutlinedTextField(
+                draf, { draf = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
+                label = { Text("Cari atau tambah ${judul.lowercase()}") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { tambah() }),
+                trailingIcon = { TombolIkon(R.drawable.lucide_plus, "Tambah ${judul.lowercase()}", aktif = draf.isNotBlank()) { tambah() } },
+            )
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (b in semua.filter { it.jenis == jenis && dicari in kunciNama(it.nama) }) {
+                for (b in semua.filter { it.jenis == jenis && cocokLabel(it.nama, cari) && cocokLabel(it.nama, draf) }) {
                     val k = dipilih[b.kunci] ?: b.awal
                     FilterChip(
                         selected = k == Keadaan.SEMUA, onClick = { dipilih[b.kunci] = keadaanBerikut(k, b.awal) },
@@ -346,20 +356,14 @@ private fun LembarLabel(vm: MediaVm, ids: List<String>) = Lembar("Label ${ids.si
                     )
                 }
             }
-            OutlinedTextField(
-                draf, { draf = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true,
-                label = { Text("Tambah ${judul.lowercase()} baru") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { tambah() }),
-                trailingIcon = { TombolIkon(R.drawable.lucide_plus, "Tambah ${judul.lowercase()}", aktif = draf.isNotBlank()) { tambah() } },
-            )
         }
     }
     KakiLembar(vm, if (ubah.jumlah == 0) "Belum ada perubahan" else "Simpan ${ubah.jumlah} perubahan", ubah.jumlah > 0) { vm.ubahLabel(ids, ubah) }
 }
 
 @Composable
-private fun LembarTujuan(vm: MediaVm, judul: String, kecuali: String?, saatPilih: (String) -> Unit) = Lembar(judul, vm::tutup) {
-    val tujuan = remember(vm.db, kecuali) { pohonFolder(vm.db, kecuali) }
+private fun LembarTujuan(vm: MediaVm, p: Guntingan) = Lembar("Tempel ${p.teks} ke", vm::tutup) {
+    val tujuan = remember(vm.db, p) { pohonFolder(vm.db, p.folder.toSet()) }
     vm.galat?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
     LazyColumn(
         Modifier.weight(1f, fill = false), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -367,7 +371,7 @@ private fun LembarTujuan(vm: MediaVm, judul: String, kecuali: String?, saatPilih
     ) {
         itemsIndexed(tujuan, key = { _, t -> "t:${t.id}" }) { i, t ->
             BarisKartu(
-                t.nama, i, tujuan.size, aktif = !vm.sibuk,
+                t.nama, i, tujuan.size, aktif = !vm.sibuk && periksaTempel(vm.db, p, t.id) == null, keterangan = periksaTempel(vm.db, p, t.id),
                 depan = {
                     Row {
                         // Menjorok sesuai kedalaman, paling banyak lima tingkat.
@@ -375,7 +379,7 @@ private fun LembarTujuan(vm: MediaVm, judul: String, kecuali: String?, saatPilih
                         Ikon(if (t.id.isEmpty()) R.drawable.lucide_house else R.drawable.lucide_folder, null)
                     }
                 },
-            ) { saatPilih(t.id) }
+            ) { vm.tempel(t.id) }
         }
     }
 }
@@ -396,7 +400,7 @@ private fun LembarFolder(vm: MediaVm, f: Folder) = Lembar(f.nama, vm::tutup) {
                 vm.pilih = mediaDalam(vm.db, f.id).toSet()
             },
             Triple(R.drawable.lucide_pencil, "Ganti nama") { vm.buka(Jendela.NamaFolder(f.id)) },
-            Triple(R.drawable.lucide_folder_input, "Pindahkan") { vm.buka(Jendela.PindahFolder(f.id)) },
+            Triple(R.drawable.lucide_scissors, "Potong") { vm.potong(emptyList(), listOf(f.id)) },
             Triple(R.drawable.lucide_trash_2, if (berisi) "Hapus (kosongkan dulu)" else "Hapus") {
                 if (berisi) {
                     vm.tutup()

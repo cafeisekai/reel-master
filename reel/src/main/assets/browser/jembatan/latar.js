@@ -1,4 +1,5 @@
-// Aplikasi meminta cookie satu alamat, hanya saat pemakai mengirim link ke Remoter. Tidak ada yang disimpan di sini.
+// Aplikasi meminta cookie satu alamat: saat pemakai mengirim link ke Remoter, dan di situs layanan yang akunnya dipakai VPS
+// (daftarnya di AkunLayanan.kt). Tidak ada yang disimpan di sini.
 const port = browser.runtime.connectNative("reel");
 port.onMessage.addListener(async m => {
   let kuki = "";

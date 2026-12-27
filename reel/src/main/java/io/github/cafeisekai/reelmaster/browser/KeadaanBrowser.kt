@@ -2,7 +2,9 @@ package io.github.cafeisekai.reelmaster.browser
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,11 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.edit
 import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.remoter.KeadaanRemoter
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,6 +56,7 @@ class TabWeb(val id: Int, url: String = "") {
 }
 
 private const val TUNGGU_TAB = 2500L
+private const val TUNGGU_AKUN = 1500L
 
 /** Mesin browser. Dipisah supaya layarnya bisa diuji tanpa Firefox. */
 interface MesinWeb {
@@ -165,6 +170,13 @@ object KeadaanBrowser {
     var mengirim by mutableStateOf(false)
     var galatKirim by mutableStateOf<String?>(null)
     var tekanan by mutableStateOf<Tekanan?>(null)
+    /** Untuk link di [tangkapan] yang layanannya butuh akun; null = masih diperiksa atau tidak perlu. */
+    var statusAkun by mutableStateOf<StatusAkun?>(null)
+    /** Ditawarkan lagi begitu pemakai selesai masuk akun. */
+    private var tungguAkun: Tangkapan? = null
+    private var tugasAkun: Job? = null
+    /** Judul tab yang baru saja digeser, sebentar saja. */
+    var petunjukTab by mutableStateOf<String?>(null)
     val tanya = mutableStateListOf<Pertanyaan>()
     var favorit by mutableStateOf<List<Favorit>>(emptyList())
     var pesan = SnackbarHostState()
@@ -230,6 +242,56 @@ object KeadaanBrowser {
         if (layananBerbagi(url) != t.dibuka) t.dibuka = null
         perlihatkan(t)
         ingatTab()
+        periksaAkun(t)
+    }
+
+    /** Pemakai mungkin baru masuk akun di halaman ini: cookie yang dibutuhkan VPS disalin sendiri. */
+    fun periksaAkun(t: TabWeb) {
+        val url = t.halaman
+        val a = AKUN.firstOrNull { it.punya(url) } ?: return
+        tugasAkun?.cancel()
+        tugasAkun = Reel.lingkup.launch(Dispatchers.Main) {
+            delay(TUNGGU_AKUN)
+            val baru = try {
+                SambunganAkun.sambungkan(a, url)
+            } catch (_: IOException) {
+                return@launch // dicoba lagi di halaman berikutnya, atau saat linknya dikirim
+            }
+            if (baru == true) beriTahu("Akun ${a.nama} tersambung ke VPS")
+            val t2 = tungguAkun?.takeIf { it.layanan == a.nama && baru != null } ?: return@launch
+            tungguAkun = null
+            tawarkan(t2)
+        }
+    }
+
+    /** Buka halaman masuk akun; link [t] ditawarkan lagi setelahnya. */
+    fun masukAkun(t: Tangkapan, a: AkunLayanan) {
+        val asal = aktif
+        tangkapan = null
+        tungguAkun = t
+        tabBaru(a.masuk, anak = true).induk = asal
+    }
+
+    private fun tawarkan(t: Tangkapan) {
+        galatKirim = null
+        sertakanKuki = true
+        statusAkun = null
+        tangkapan = t
+        val a = AKUN.firstOrNull { it.nama == t.layanan && perluAkun(it.nama) } ?: return
+        Reel.lingkup.launch(Dispatchers.Main) {
+            val s = try { SambunganAkun.status(a, t.link) } catch (_: IOException) { null }
+            if (tangkapan === t) statusAkun = s
+        }
+    }
+
+    /** Tab di kiri (-1) atau kanan (1) yang sedang tampil. False bila sudah di ujung. */
+    fun geserTab(arah: Int): Boolean {
+        val tampak = tabs.filter { !it.menunggu }
+        val i = tampak.indexOf(aktif) + arah
+        val t = tampak.getOrNull(i) ?: return false
+        pilih(t)
+        petunjukTab = "${i + 1}/${tampak.size} · ${t.nama}"
+        return true
     }
 
     fun pilih(t: TabWeb) {
@@ -319,17 +381,15 @@ object KeadaanBrowser {
         if ((berkas || dicegat) && tab != null && !tutupTab) tab.url = tab.halaman
         Reel.lingkup.launch(Dispatchers.Main) {
             if (tutupTab) tutup(tab)
-            galatKirim = null
-            sertakanKuki = true
             if (!link.startsWith("http")) {
                 // Mega merakit filenya di dalam halaman, tetapi mesin bisa mengunduh dari alamat halamannya.
-                if (layananBerbagi(asal) != null) tangkapan = Tangkapan(asal, nama)
+                if (layananBerbagi(asal) != null) tawarkan(Tangkapan(asal, nama))
                 else beriTahu("File ini dibuat di dalam halaman, jadi tidak punya link untuk VPS")
                 return@launch
             }
             // Mesin membuka layanan ini dengan caranya sendiri, jadi cookie browser tidak perlu ikut.
             val t = if (!berkas && layananBerbagi(link) != null) Tangkapan(link, nama) else Tangkapan(link, nama, ukuran, berkas, mesin.kuki(link), (if (tutupTab) induk else tab)?.let { mesin.ua(it) }.orEmpty(), rujukan)
-            tangkapan = t
+            tawarkan(t)
         }
     }
 
@@ -347,6 +407,8 @@ object KeadaanBrowser {
         val badan = badanJob(isi, sertakanKuki)
         val adaKuki = isi.any { it.kuki.isNotEmpty() } && sertakanKuki
         Reel.lingkup.launch {
+            // Cookie akunnya harus sudah di VPS sebelum job mulai mengunduh.
+            for (t in isi) AKUN.firstOrNull { it.nama == t.layanan }?.let { a -> try { withContext(Dispatchers.Main) { SambunganAkun.sambungkan(a, t.link) } } catch (_: IOException) { } }
             val hasil = try {
                 Result.success(Reel.jaringan.vps("/api/jobs", badan))
             } catch (e: IOException) {
@@ -359,16 +421,20 @@ object KeadaanBrowser {
                     terkumpul.removeAll { t -> isi.any { it.link == t.link } }
                     tangkapan = null
                     lihatTerkumpul = false
-                    beriTahu("Job #${r.optInt("id")} masuk antrean." + if (adaKuki && !r.optBoolean("akses")) " Cookie tidak ikut: mesin VPS perlu diperbarui." else "")
+                    val id = r.optInt("id")
+                    beriTahu(
+                        "Job #$id masuk antrean." + if (adaKuki && !r.optBoolean("akses")) " Cookie tidak ikut: mesin VPS perlu diperbarui." else "",
+                        "Isi formulir",
+                    ) { KeadaanRemoter.bukaFormulir(id, dariBrowser = true) }
                 }
             }
         }
     }
 
-    fun beriTahu(teks: String) {
+    fun beriTahu(teks: String, tombol: String? = null, aksi: () -> Unit = {}) {
         Reel.lingkup.launch(Dispatchers.Main) {
             pesan.currentSnackbarData?.dismiss()
-            pesan.showSnackbar(teks)
+            if (pesan.showSnackbar(teks, tombol, duration = if (tombol == null) SnackbarDuration.Short else SnackbarDuration.Long) == SnackbarResult.ActionPerformed) aksi()
         }
     }
 
@@ -378,6 +444,7 @@ object KeadaanBrowser {
             tabs.toList().forEach { mesin.tutup(it) }
             tabs.clear()
             terkumpul.clear()
+            SambunganAkun.lupakan() // salinannya di VPS tetap ada sampai dihapus dari Config sumber
             tangkapan = null
             mesin.hapusData()
             tabBaru()
@@ -400,6 +467,10 @@ object KeadaanBrowser {
         mengirim = false
         galatKirim = null
         tekanan = null
+        statusAkun = null
+        tungguAkun = null
+        tugasAkun?.cancel()
+        petunjukTab = null
         tanya.clear()
         favorit = emptyList()
         pesan = SnackbarHostState()

@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.cafeisekai.reelmaster.R
 import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.browser.KeadaanBrowser
 import io.github.cafeisekai.reelmaster.browser.LayarBrowser
 import io.github.cafeisekai.reelmaster.jaringan.GalatServer
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
@@ -140,7 +141,17 @@ internal object KeadaanRemoter {
         }
     }
 
-    fun bukaFormulir(id: Int) {
+    /** Formulir yang dibuka dari browser kembali ke browser. */
+    private var formulirDariBrowser = false
+
+    fun tutupFormulir(teks: String? = null) {
+        val browser = formulirDariBrowser
+        tampil = if (browser) Tampil.Browser else Tampil.Daftar
+        if (teks != null) if (browser) KeadaanBrowser.beriTahu(teks) else beriTahu(teks)
+    }
+
+    fun bukaFormulir(id: Int, dariBrowser: Boolean = false) {
+        formulirDariBrowser = dariBrowser
         // Yang dibuka sebelum unduhan selesai dimuat ulang: isi job mungkin sudah diketahui.
         if (formulir?.id != id || formulir?.awal == true) formulir = KeadaanFormulir(id)
         tampil = Tampil.Formulir(id)

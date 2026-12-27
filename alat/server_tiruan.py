@@ -165,6 +165,9 @@ class Tangani(BaseHTTPRequestHandler):
         if j == "/v1/playlist":
             if badan["action"] == "remove":
                 return self.kirim(200, {"removed": len(badan["ids"])})
+            if badan["action"] == "order":
+                print("URUTAN", ",".join(badan["ids"]), flush=True)
+                return self.kirim(200, {"ordered": len(badan["ids"])})
             s = {v: k for k, v in SERI.items()}[badan["series_id"]]
             it = [{"id": x, "name": f"{NAMA[s]}.Part-{7 + n:02d}.{'jpg' if int(x[1:]) % 3 == 2 else 'mp4'}", "part_no": 7 + n} for n, x in enumerate(badan["ids"])]
             return self.kirim(200, {"dry": badan.get("dry", False), "added": len(it), "title": NAMA[s], "items": it, "conflicts": []})
@@ -173,6 +176,9 @@ class Tangani(BaseHTTPRequestHandler):
         if j == "/v1/person":
             ORANG.update({k: badan[k] for k in ("bio", "alias")})
             return self.kirim(200, {"id": badan["id"], "person": ORANG})
+        if j in ("/v1/move", "/v1/folders"):
+            print("PINDAH", j, badan.get("ids") or badan.get("id"), badan.get("folder_id") or badan.get("parent_id"), flush=True)
+            return self.kirim(200, {"moved": 1})
         if j.startswith("/v1/"):
             return self.kirim(400, {"error": "Tidak ada label"})
         if j == "/api/jobs":

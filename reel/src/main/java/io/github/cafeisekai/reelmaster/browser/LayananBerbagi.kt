@@ -20,5 +20,5 @@ private val BENTUK = listOf(
 /** Nama layanannya, atau null bila [url] bukan link berbagi yang dikenal mesin. */
 fun layananBerbagi(url: String): String? = if (url.length > 2000) null else BENTUK.firstOrNull { it.second.containsMatchIn(url) }?.first
 
-/** Terabox dan UC menolak tamu. Mesin memakai cookie dari Config sumber, bukan dari browser. */
+/** Terabox dan UC menolak tamu. Mesin memakai cookie dari Config sumber, yang diisi [SambunganAkun]. */
 fun perluAkun(layanan: String?) = layanan == "Terabox" || layanan == "UC"

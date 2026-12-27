@@ -372,7 +372,10 @@ object MesinGecko : MesinWeb {
             tab.diblokir = ""
         }
 
-        override fun onPageStop(s: GeckoSession, berhasil: Boolean) { tab.progres = 100 }
+        override fun onPageStop(s: GeckoSession, berhasil: Boolean) {
+            tab.progres = 100
+            KeadaanBrowser.periksaAkun(tab)
+        }
         override fun onProgressChange(s: GeckoSession, persen: Int) { tab.progres = persen }
         override fun onSecurityChange(s: GeckoSession, i: GeckoSession.ProgressDelegate.SecurityInformation) { tab.aman = i.isSecure }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import io.github.cafeisekai.reelmaster.R
+import io.github.cafeisekai.reelmaster.media.kunciNama
+import io.github.cafeisekai.reelmaster.media.cocokLabel
 import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.jaringan.GalatServer
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
@@ -537,9 +540,9 @@ internal class KeadaanFormulir(val id: Int) {
             try {
                 Reel.jaringan.vps("/api/jobs/$id/form", badan())
                 SimpananIsian.hapus(id)
-                if (KeadaanRemoter.tampil == Tampil.Formulir(id)) KeadaanRemoter.tampil = Tampil.Daftar
+                val teks = if (awal) "Formulir job #$id tersimpan. Job lanjut sendiri setelah diunduh." else "Formulir job #$id terkirim."
                 KeadaanRemoter.formulir = null
-                KeadaanRemoter.beriTahu(if (awal) "Formulir job #$id tersimpan. Job lanjut sendiri setelah diunduh." else "Formulir job #$id terkirim.")
+                if (KeadaanRemoter.tampil == Tampil.Formulir(id)) KeadaanRemoter.tutupFormulir(teks) else KeadaanRemoter.beriTahu(teks)
             } catch (e: IOException) {
                 galat = jelaskan(e)
             } finally {
@@ -556,17 +559,19 @@ fun sisipLabel(isi: String, nama: String): String {
     return (utuh.filter { it.isNotEmpty() && !it.equals(nama, true) } + nama).joinToString(", ") + ", "
 }
 
-/** Saran dari label yang sudah ada, mengikuti ketikan terakhir. */
+/** Label yang sudah ada dan cocok dengan ketikan terakhir: "Alp" menyisakan Alpha, "Alpaca" tidak menyisakan apa pun. */
 fun saranLabel(semua: List<String>, isi: String): List<String> {
-    val bagian = isi.split(',').map { it.trim() }
-    val dipakai = bagian.dropLast(1).map { it.lowercase() }.toSet()
-    return semua.filter { it.lowercase() !in dipakai && it.contains(bagian.last(), true) && !it.equals(bagian.last(), true) }.take(12)
+    val bagian = isi.split(',')
+    val dipakai = bagian.dropLast(1).mapTo(HashSet()) { kunciNama(it) }
+    return semua.filter { kunciNama(it) !in dipakai && cocokLabel(it, bagian.last()) }
 }
+
+private const val MAKS_SARAN = 30
 
 @Composable
 internal fun LayarFormulir(f: KeadaanFormulir) {
     LayarPenuh()
-    val kembali = { KeadaanRemoter.tampil = Tampil.Daftar }
+    val kembali = { KeadaanRemoter.tutupFormulir() }
     BackHandler(onBack = kembali)
     LaunchedEffect(f, f.coba) { f.muat() }
     LaunchedEffect(f, f.coba) { f.muatFolder() }
@@ -685,11 +690,10 @@ internal fun LayarFormulir(f: KeadaanFormulir) {
                 val isi = f.label[jenis].orEmpty()
                 OutlinedTextField(isi, { v -> f.ubah { f.label = f.label + (jenis to v) } }, Modifier.fillMaxWidth(), label = { Text(judul) })
                 val saran = saranLabel(f.katalog?.label?.get(jenis).orEmpty(), isi)
-                if (saran.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(saran, key = { it }) { s ->
-                        SuggestionChip({ f.ubah { f.label = f.label + (jenis to sisipLabel(isi, s)) } }, { Text(s) })
-                    }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (s in saran.take(MAKS_SARAN)) SuggestionChip({ f.ubah { f.label = f.label + (jenis to sisipLabel(isi, s)) } }, { Text(s) })
                 }
+                if (saran.size > MAKS_SARAN) Keterangan("${saran.size - MAKS_SARAN} lagi. Ketik untuk mempersempit.")
             }
             if (video.isNotEmpty() && !f.awal) item("judul-video") { JudulBagian("Video dan subtitle") }
             if (!f.awal) items(video, key = { "video-${it.path}" }) { v -> KartuVideo(f, v) }

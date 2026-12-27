@@ -142,6 +142,12 @@ class UjiAturan {
     @Test
     fun saran_label_dan_urutan_folder() {
         assertEquals(listOf("Jepang"), saranLabel(listOf("Jepang", "Korea"), "jep"))
+        val ada = listOf("Alpha", "Beta", "Gamma")
+        assertEquals(ada, saranLabel(ada, ""))
+        assertEquals(listOf("Alpha"), saranLabel(ada, "Alp"))
+        assertEquals("yang sudah ada tetap terlihat walau diketik lengkap", listOf("Alpha"), saranLabel(ada, "alpha"))
+        assertEquals(emptyList<String>(), saranLabel(ada, "Alpaca"))
+        assertEquals(listOf("Beta", "Gamma"), saranLabel(ada, "Alpha, "))
         assertEquals("Korea, Jepang, ", sisipLabel("Korea, jep", "Jepang"))
         assertEquals("Korea, Jepang, ", sisipLabel("Korea, ", "Jepang"))
         val k = Katalog(listOf(Folder("a", "", "Seri 10"), Folder("b", "", "Seri 2"), Folder("c", "b", "Isi")).associateBy { it.id }, emptyMap())
