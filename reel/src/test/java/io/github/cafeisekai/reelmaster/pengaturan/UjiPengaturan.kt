@@ -338,7 +338,8 @@ class UjiPengaturan : UjiLayar() {
         potret("atur-ytdlp")
         layar.onNodeWithText("Simpan").performScrollTo().assertIsNotEnabled()
         klik("720p")
-        layar.onNodeWithText("Simpan").performScrollTo().assertIsEnabled().performClick()
+        layar.tunggu { layar.onAllNodes(hasText("Simpan") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        klik("Simpan")
         layar.tunggu { s.hitung("POST /api/ytdlp") == 1 }
         assertEquals(720, s.badan("POST /api/ytdlp").getInt("tinggi_maks"))
         // Tombolnya mati selama penyimpanan masih berjalan.
