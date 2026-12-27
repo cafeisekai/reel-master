@@ -121,10 +121,11 @@ android {
     }
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            useLegacyPackaging = true // mesin Firefox 156 MB; dipadatkan supaya APK tetap sekitar 110 MB
         }
         resources.excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES")
     }
+    androidResources { noCompress += "ja" }
     ndkVersion = "28.2.13676358"
     lint {
         abortOnError = true
@@ -145,6 +146,9 @@ ksp {
 dependencies {
     implementation(project(":karchiver-text"))
     implementation(project(":reel"))
+    releaseImplementation(libs.geckoview.arm64)
+    debugImplementation(libs.geckoview.x86)
+    "rilisujiImplementation"(libs.geckoview.x86)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation(libs.androidx.core.ktx)

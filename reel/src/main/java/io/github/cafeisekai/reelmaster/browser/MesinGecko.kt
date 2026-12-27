@@ -1,0 +1,406 @@
+package io.github.cafeisekai.reelmaster.browser
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
+import io.github.cafeisekai.reelmaster.Reel
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSession.PromptDelegate
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.ChoicePrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+
+private const val UBLOCK = "uBlock0@raymondhill.net"
+private const val JEMBATAN = "jembatan@reelmaster"
+private const val SEHARI = 24 * 3600_000L
+
+/** Firefox (GeckoView). Semua fungsinya dipanggil dari thread utama. */
+object MesinGecko : MesinWeb {
+    private var runtime: GeckoRuntime? = null
+    private val sesi = HashMap<Int, GeckoSession>()
+    private var ublock: WebExtension? = null
+    private var port: WebExtension.Port? = null
+    private val menunggu = HashMap<Int, CompletableDeferred<String>>()
+    private val nomor = AtomicInteger()
+    private var jendelaPerisai: GeckoSession? = null
+    private var tampak: TabWeb? = null
+
+    private fun mesin(): GeckoRuntime = runtime ?: GeckoRuntime.create(
+        Reel.app,
+        GeckoRuntimeSettings.Builder().aboutConfigEnabled(false).consoleOutput(false).remoteDebuggingEnabled(false)
+            .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_DARK).loginAutofillEnabled(false).build(),
+    ).also {
+        runtime = it
+        pasangEkstensi(it.webExtensionController)
+    }
+
+    // ---------- ekstensi ----------
+
+    private fun pasangEkstensi(c: WebExtensionController) {
+        c.setPromptDelegate(object : WebExtensionController.PromptDelegate {
+            override fun onInstallPromptRequest(e: WebExtension, izin: Array<String>, asal: Array<String>, data: Array<String>) =
+                GeckoResult.fromValue(WebExtension.PermissionPromptResponse(e.id == UBLOCK, false, false))
+
+            override fun onUpdatePrompt(e: WebExtension, izin: Array<String>, asal: Array<String>, data: Array<String>): GeckoResult<AllowOrDeny> =
+                if (e.id == UBLOCK) GeckoResult.allow() else GeckoResult.deny()
+        })
+        c.ensureBuiltIn("resource://android/assets/browser/jembatan/", JEMBATAN).accept({ e ->
+            e?.setMessageDelegate(object : WebExtension.MessageDelegate {
+                override fun onConnect(p: WebExtension.Port) {
+                    port = p
+                    p.setDelegate(object : WebExtension.PortDelegate {
+                        override fun onPortMessage(pesan: Any, p: WebExtension.Port) {
+                            val o = pesan as? JSONObject ?: return
+                            menunggu.remove(o.optInt("id"))?.complete(o.optString("kuki"))
+                        }
+
+                        override fun onDisconnect(p: WebExtension.Port) {
+                            if (port === p) port = null
+                        }
+                    })
+                }
+            }, "reel")
+        }, {})
+        c.list().accept({ ada ->
+            val terpasang = ada.orEmpty().firstOrNull { it.id == UBLOCK }
+            if (terpasang != null) {
+                pakaiUblock(terpasang)
+                perbaruiUblock(c, terpasang)
+            } else c.install("resource://android/assets/browser/ublock.xpi").accept({ it?.let(::pakaiUblock) }, ::gagalUblock)
+        }, ::gagalUblock)
+    }
+
+    private fun gagalUblock(e: Throwable?) {
+        KeadaanBrowser.galatPerisai = "uBlock Origin gagal dipasang" + ((e as? WebExtension.InstallException)?.let { " (kode ${it.code})" } ?: "")
+    }
+
+    private fun pakaiUblock(e: WebExtension) {
+        ublock = e
+        KeadaanBrowser.perisaiSiap = true
+        KeadaanBrowser.galatPerisai = null
+        e.setActionDelegate(aksi)
+        e.setTabDelegate(object : WebExtension.TabDelegate {
+            override fun onNewTab(sumber: WebExtension, rincian: WebExtension.CreateTabDetails) = GeckoResult.fromValue(sesiBaru(KeadaanBrowser.tabBaru(anak = true)))
+            override fun onOpenOptionsPage(sumber: WebExtension) = setelanPerisai()
+        })
+        sesi.forEach { (_, s) -> s.webExtensionController.setActionDelegate(e, aksi) }
+    }
+
+    /** Daftar blokirnya diperbarui uBlock sendiri; ini untuk versi ekstensinya, paling sering sekali sehari. */
+    private fun perbaruiUblock(c: WebExtensionController, e: WebExtension) {
+        val sp = Reel.app.getSharedPreferences("reel_browser", Context.MODE_PRIVATE)
+        val kini = System.currentTimeMillis()
+        if (kini - sp.getLong("ublock_dicek", 0) < SEHARI) return
+        sp.edit { putLong("ublock_dicek", kini) }
+        c.update(e).accept({ it?.let(::pakaiUblock) }, {})
+    }
+
+    private val aksi = object : WebExtension.ActionDelegate {
+        override fun onBrowserAction(e: WebExtension, s: GeckoSession?, a: WebExtension.Action) {
+            if (s == null) {
+                aksiUmum = a
+                return
+            }
+            val tab = KeadaanBrowser.tabs.firstOrNull { sesi[it.id] === s } ?: return
+            tab.diblokir = a.badgeText.orEmpty()
+            aksiTab[tab.id] = a
+        }
+
+        override fun onTogglePopup(e: WebExtension, a: WebExtension.Action) = bukaJendela()
+        override fun onOpenPopup(e: WebExtension, a: WebExtension.Action) = bukaJendela()
+    }
+    private val aksiTab = HashMap<Int, WebExtension.Action>()
+    private var aksiUmum: WebExtension.Action? = null
+
+    private fun bukaJendela(): GeckoResult<GeckoSession> {
+        jendelaPerisai?.close()
+        val s = GeckoSession()
+        s.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(s: GeckoSession) { KeadaanBrowser.perisai = false }
+        }
+        jendelaPerisai = s
+        KeadaanBrowser.perisai = true
+        return GeckoResult.fromValue(s)
+    }
+
+    override fun bukaPerisai(tab: TabWeb) {
+        val a = aksiTab[tab.id] ?: aksiUmum
+        if (a != null) a.click() else KeadaanBrowser.beriTahu(KeadaanBrowser.galatPerisai ?: "uBlock Origin belum siap, coba sebentar lagi")
+    }
+
+    override fun setelanPerisai() {
+        ublock?.metaData?.optionsPageUrl?.let {
+            val t = KeadaanBrowser.tabBaru(anak = true)
+            buka(t, it)
+        }
+    }
+
+    // ---------- tab ----------
+
+    private fun sesiBaru(tab: TabWeb): GeckoSession {
+        val s = GeckoSession(GeckoSessionSettings.Builder().suspendMediaWhenInactive(true).build())
+        aturMode(s, tab)
+        val t = Pendengar(tab)
+        s.contentDelegate = t
+        s.navigationDelegate = t
+        s.progressDelegate = t
+        s.promptDelegate = t
+        ublock?.let { s.webExtensionController.setActionDelegate(it, aksi) }
+        sesi[tab.id] = s
+        return s
+    }
+
+    private fun sesiTerbuka(tab: TabWeb): GeckoSession {
+        val m = mesin()
+        val s = sesi[tab.id] ?: sesiBaru(tab)
+        if (!s.isOpen) s.open(m)
+        return s
+    }
+
+    override fun buka(tab: TabWeb, url: String) = sesiTerbuka(tab).loadUri(url)
+
+    override fun muatUlang(tab: TabWeb) {
+        tab.galat = null
+        val s = sesi[tab.id]
+        if (s == null || !s.isOpen) { if (tab.url.isNotEmpty()) buka(tab, tab.url) } else s.reload()
+    }
+
+    override fun berhenti(tab: TabWeb) { sesi[tab.id]?.stop() }
+    override fun mundur(tab: TabWeb) { sesi[tab.id]?.goBack() }
+    override fun maju(tab: TabWeb) { sesi[tab.id]?.goForward() }
+    override fun keluarLayarPenuh(tab: TabWeb) { sesi[tab.id]?.exitFullScreen() }
+
+    override fun tutup(tab: TabWeb) {
+        aksiTab.remove(tab.id)
+        sesi.remove(tab.id)?.close()
+        if (tampak === tab) tampak = null
+    }
+
+    private fun aturMode(s: GeckoSession, tab: TabWeb) {
+        s.settings.userAgentMode = if (tab.desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        s.settings.viewportMode = if (tab.desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+    }
+
+    override fun modeDesktop(tab: TabWeb) {
+        sesi[tab.id]?.let { aturMode(it, tab) }
+        muatUlang(tab)
+    }
+
+    override fun tampilkan(tab: TabWeb?) {
+        if (tampak !== tab) tampak?.let { lama -> sesi[lama.id]?.takeIf { it.isOpen }?.setActive(false) }
+        tampak = tab
+        if (tab == null) return
+        val m = mesin() // disiapkan sejak browser dibuka, supaya uBlock sudah terpasang sebelum halaman pertama
+        if (tab.url.isNotEmpty() && tab.galat == null && sesi[tab.id]?.isOpen != true) buka(tab, tab.url)
+        sesi[tab.id]?.takeIf { it.isOpen }?.let {
+            it.setActive(true)
+            m.webExtensionController.setTabActive(it, true)
+        }
+    }
+
+    // ---------- cookie ----------
+
+    override suspend fun kuki(url: String): String {
+        val p = port ?: return ""
+        val id = nomor.incrementAndGet()
+        val janji = CompletableDeferred<String>()
+        menunggu[id] = janji
+        p.postMessage(JSONObject().put("id", id).put("url", url))
+        return withTimeoutOrNull(3_000) { janji.await() }.orEmpty().also { menunggu.remove(id) }
+    }
+
+    override suspend fun ua(tab: TabWeb): String = sesi[tab.id]?.takeIf { it.isOpen }?.userAgent?.tunggu() ?: GeckoSession.getDefaultUserAgent()
+
+    override suspend fun hapusData() {
+        mesin().storageController.clearData(StorageController.ClearFlags.ALL).tunggu()
+    }
+
+    private suspend fun <T> GeckoResult<T>.tunggu(): T? = suspendCancellableCoroutine { c ->
+        accept({ if (c.isActive) c.resume(it) }, { if (c.isActive) c.resume(null) })
+    }
+
+    // ---------- tampilan ----------
+
+    @Composable
+    override fun Halaman(tab: TabWeb, modifier: Modifier) = AndroidView(
+        { GeckoView(it).apply { setAutofillEnabled(false) } }, modifier,
+        onRelease = { it.releaseSession() },
+        update = { v ->
+            val s = sesiTerbuka(tab)
+            if (v.session !== s) {
+                v.releaseSession()
+                v.setSession(s)
+            }
+        },
+    )
+
+    @Composable
+    override fun Perisai(modifier: Modifier) = AndroidView(
+        { k -> GeckoView(k).apply { setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW) } }, modifier,
+        onRelease = {
+            it.releaseSession()
+            jendelaPerisai?.close()
+            jendelaPerisai = null
+        },
+        update = { v -> jendelaPerisai?.let { s -> if (v.session !== s) { v.releaseSession(); v.setSession(s) } } },
+    )
+
+    // ---------- pendengar satu tab ----------
+
+    private class Pendengar(val tab: TabWeb) :
+        GeckoSession.ContentDelegate, GeckoSession.NavigationDelegate, GeckoSession.ProgressDelegate, PromptDelegate {
+        override fun onTitleChange(s: GeckoSession, judul: String?) { tab.judul = judul.orEmpty() }
+
+        override fun onFullScreen(s: GeckoSession, penuh: Boolean) { if (KeadaanBrowser.aktif === tab) KeadaanBrowser.layarPenuh = penuh }
+
+        override fun onCloseRequest(s: GeckoSession) { if (tab.anak) KeadaanBrowser.tutup(tab) }
+
+        override fun onContextMenu(s: GeckoSession, x: Int, y: Int, e: GeckoSession.ContentDelegate.ContextElement) {
+            val http = { u: String? -> u?.takeIf { it.startsWith("http") } }
+            val link = http(e.linkUri)
+            val media = http(e.srcUri)
+            if (link != null || media != null) KeadaanBrowser.tekanan = Tekanan(link, media, (e.linkText ?: e.title ?: e.altText).orEmpty().trim())
+        }
+
+        override fun onExternalResponse(s: GeckoSession, r: WebResponse) {
+            fun kepala(nama: String) = r.headers.entries.firstOrNull { it.key.equals(nama, true) }?.value
+            // HP tidak ikut mengunduh: sambungannya langsung ditutup.
+            Reel.lingkup.launch(Dispatchers.IO) { runCatching { r.body?.close() } }
+            KeadaanBrowser.tangkap(r.uri, namaBerkas(r.uri, kepala("Content-Disposition")), kepala("Content-Length")?.trim()?.toLongOrNull() ?: 0, true, tab)
+        }
+
+        override fun onCrash(s: GeckoSession) = mati()
+        override fun onKill(s: GeckoSession) = mati()
+
+        private fun mati() {
+            sesi.remove(tab.id)?.close()
+            aksiTab.remove(tab.id)
+            tab.progres = 100
+            tab.bisaMundur = false
+            tab.bisaMaju = false
+            tab.galat = "Halaman ini berhenti sendiri, biasanya karena RAM penuh."
+        }
+
+        override fun onLocationChange(s: GeckoSession, url: String?, izin: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, diketuk: Boolean) {
+            val u = url.orEmpty()
+            if (u == "about:blank") return
+            tab.url = u
+            tab.galat = null
+            KeadaanBrowser.ingatTab()
+        }
+
+        override fun onCanGoBack(s: GeckoSession, bisa: Boolean) { tab.bisaMundur = bisa }
+        override fun onCanGoForward(s: GeckoSession, bisa: Boolean) { tab.bisaMaju = bisa }
+
+        /** Link pembuka aplikasi lain (intent:, market:) diabaikan; itu cara iklan melompat keluar. */
+        override fun onLoadRequest(s: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
+            if (Regex("(?i)(https?|about|blob|data|javascript|moz-extension|view-source):.*", RegexOption.DOT_MATCHES_ALL).matches(r.uri)) GeckoResult.allow() else GeckoResult.deny()
+
+        override fun onNewSession(s: GeckoSession, url: String): GeckoResult<GeckoSession> = GeckoResult.fromValue(sesiBaru(KeadaanBrowser.tabBaru(anak = true)))
+
+        override fun onLoadError(s: GeckoSession, url: String?, e: WebRequestError): GeckoResult<String>? {
+            tab.galat = when (e.code) {
+                WebRequestError.ERROR_UNKNOWN_HOST -> "Situs ini tidak ditemukan. Periksa alamatnya, atau mungkin diblokir oleh operatormu."
+                WebRequestError.ERROR_OFFLINE -> "HP sedang tidak tersambung ke internet."
+                WebRequestError.ERROR_NET_TIMEOUT -> "Situs ini terlalu lama menjawab."
+                WebRequestError.ERROR_CONNECTION_REFUSED, WebRequestError.ERROR_NET_RESET, WebRequestError.ERROR_NET_INTERRUPT -> "Sambungan ke situs ini diputus."
+                WebRequestError.ERROR_SECURITY_BAD_CERT, WebRequestError.ERROR_SECURITY_SSL -> "Sertifikat situs ini tidak sah, jadi halamannya tidak dibuka."
+                else -> "Halaman ini tidak bisa dibuka (kode ${e.code})."
+            }
+            if (!url.isNullOrEmpty()) tab.url = url
+            return null
+        }
+
+        override fun onPageStart(s: GeckoSession, url: String) {
+            tab.progres = 5
+            tab.diblokir = ""
+        }
+
+        override fun onPageStop(s: GeckoSession, berhasil: Boolean) { tab.progres = 100 }
+        override fun onProgressChange(s: GeckoSession, persen: Int) { tab.progres = persen }
+        override fun onSecurityChange(s: GeckoSession, i: GeckoSession.ProgressDelegate.SecurityInformation) { tab.aman = i.isSecure }
+
+        // Pertanyaan dari halaman.
+
+        private fun tanya(p: PromptDelegate.BasePrompt, buat: (jawab: (PromptResponse) -> Unit) -> Pertanyaan): GeckoResult<PromptResponse> {
+            val hasil = GeckoResult<PromptResponse>()
+            lateinit var q: Pertanyaan
+            q = buat { r ->
+                KeadaanBrowser.tanya.remove(q)
+                if (!p.isComplete) hasil.complete(r)
+            }
+            p.setDelegate(object : PromptDelegate.PromptInstanceDelegate {
+                override fun onPromptDismiss(p: PromptDelegate.BasePrompt) { KeadaanBrowser.tanya.remove(q) }
+            })
+            KeadaanBrowser.tanya += q
+            return hasil
+        }
+
+        private val asal get() = situs(tab.url)
+
+        override fun onAlertPrompt(s: GeckoSession, p: PromptDelegate.AlertPrompt) = tanya(p) { j ->
+            Pertanyaan(p.title ?: asal, p.message.orEmpty(), Pertanyaan.Jenis.PESAN, jawab = { j(p.dismiss()) }, batal = { j(p.dismiss()) })
+        }
+
+        override fun onButtonPrompt(s: GeckoSession, p: PromptDelegate.ButtonPrompt) = tanya(p) { j ->
+            Pertanyaan(
+                p.title ?: asal, p.message.orEmpty(), Pertanyaan.Jenis.YAKIN,
+                jawab = { j(p.confirm(PromptDelegate.ButtonPrompt.Type.POSITIVE)) }, batal = { j(p.confirm(PromptDelegate.ButtonPrompt.Type.NEGATIVE)) },
+            )
+        }
+
+        override fun onTextPrompt(s: GeckoSession, p: PromptDelegate.TextPrompt) = tanya(p) { j ->
+            Pertanyaan(p.title ?: asal, p.message.orEmpty(), Pertanyaan.Jenis.TEKS, p.defaultValue.orEmpty(), jawab = { j(p.confirm(it.first())) }, batal = { j(p.dismiss()) })
+        }
+
+        override fun onAuthPrompt(s: GeckoSession, p: PromptDelegate.AuthPrompt): GeckoResult<PromptResponse> {
+            val sandiSaja = p.authOptions.flags and PromptDelegate.AuthPrompt.AuthOptions.Flags.ONLY_PASSWORD != 0
+            return tanya(p) { j ->
+                Pertanyaan(
+                    p.title ?: "Masuk ke $asal", p.message.orEmpty(), Pertanyaan.Jenis.MASUK, p.authOptions.username.orEmpty(), hanyaSandi = sandiSaja,
+                    jawab = { j(if (sandiSaja) p.confirm(it.last()) else p.confirm(it.first(), it.last())) }, batal = { j(p.dismiss()) },
+                )
+            }
+        }
+
+        override fun onChoicePrompt(s: GeckoSession, p: ChoicePrompt): GeckoResult<PromptResponse> {
+            val isi = ArrayList<Pertanyaan.Opsi>()
+            fun tambah(c: ChoicePrompt.Choice) {
+                val anak = c.items
+                if (c.separator) return
+                isi += Pertanyaan.Opsi(c.id, c.label, c.selected, c.disabled, judul = anak != null)
+                anak?.forEach(::tambah)
+            }
+            p.choices.forEach(::tambah)
+            return tanya(p) { j ->
+                Pertanyaan(
+                    p.title.orEmpty(), p.message.orEmpty(), if (p.type == ChoicePrompt.Type.MULTIPLE) Pertanyaan.Jenis.BANYAK else Pertanyaan.Jenis.SATU, pilihan = isi,
+                    jawab = { j(if (p.type == ChoicePrompt.Type.MULTIPLE) p.confirm(it.toTypedArray()) else p.confirm(it.first())) }, batal = { j(p.dismiss()) },
+                )
+            }
+        }
+
+        /** Jendela yang muncul tanpa diketuk. */
+        override fun onPopupPrompt(s: GeckoSession, p: PromptDelegate.PopupPrompt): GeckoResult<PromptResponse> = GeckoResult.fromValue(p.confirm(AllowOrDeny.DENY))
+    }
+}

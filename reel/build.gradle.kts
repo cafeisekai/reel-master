@@ -68,6 +68,8 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.coil.okhttp)
     implementation(libs.kotlinx.coroutines.android)
+    // Mesinnya (100 MB per ABI) dibawa :app sesuai jenis build.
+    compileOnly(libs.geckoview.arm64)
     implementation(libs.sshj)
     implementation(libs.bouncycastle)
     // Dibawa sshj; versinya disamakan supaya kelasnya tidak ganda.
@@ -78,6 +80,7 @@ dependencies {
     implementation(project(":terminal-view"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.geckoview.arm64)
     testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.coroutines.get()}")
     testImplementation(libs.okhttp.mockwebserver)

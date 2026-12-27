@@ -1,0 +1,8 @@
+{
+  "manifest_version": 2,
+  "name": "Jembatan Reel Master",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "jembatan@reelmaster" } },
+  "permissions": ["cookies", "<all_urls>", "nativeMessaging", "geckoViewAddons"],
+  "background": { "scripts": ["latar.js"] }
+}

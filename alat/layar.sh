@@ -64,6 +64,22 @@ if [ -n "$(letak "Nama dasar video (kosong = nama asli)")" ]; then
   [ "$2" -gt "$4" ] || { echo "SERET GAGAL: $dari ke $ke, jadi $*"; exit 1; }
   adb shell input keyevent BACK; sleep 2
 fi
+# Browser dengan Firefox sungguhan: halaman ber-cookie, iklan, tombol download, lalu link masuk ke Remoter.
+ketuk "Browser"; potret 30-browser 12; ketuk "Alamat"; sleep 2; adb shell input text "localhost:8088/situs"; adb shell input keyevent ENTER; potret 31-situs 20
+ketuk "Unduh file"; potret 32-tangkap 5
+ketuk "Kirim ke Remoter"; potret 33-terkirim 4
+grep -q "JOB BARU \['http://localhost:8088/unduhan/7'\] kuki True ua True rujukan http://localhost:8088/situs berkas True" catatan/server-tiruan.log || { echo "LINK BROWSER TIDAK SAMPAI UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
+grep "UNDUHAN" catatan/server-tiruan.log || true
+[ -n "$(letak "uBlock Origin aktif")" ] || { echo "UBLOCK TIDAK AKTIF"; exit 1; }
+ketuk "uBlock Origin aktif"; potret 34-ublock 6; adb shell input keyevent BACK; sleep 2
+ketuk "Pilih mutu"; potret 35-pilihan 3; ketuk "720p"; sleep 2
+ketuk "Buka jendela baru"; potret 36-jendela 8; adb shell input keyevent BACK; sleep 3; potret 37-kembali
+xy=$(letak "Unduh file"); if [ -n "$xy" ]; then
+  # shellcheck disable=SC2086
+  set -- $xy; adb shell input swipe "$1" "$2" "$1" "$2" 1200; potret 38-tekan-lama 3; adb shell input keyevent BACK; sleep 2
+fi
+ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 8
+ketuk "Tutup browser"; sleep 2
 ketuk "Termux"; potret 04-termux
 ketuk "VPS"; potret 05-vps 7
 ketuk "Bersihkan ruang"; potret 06-ruang; adb shell input keyevent BACK; sleep 2
@@ -95,8 +111,9 @@ adb shell "mkdir -p /sdcard/Documents; echo halo > /sdcard/Documents/catatan.txt
 adb shell am start -W -a android.intent.action.VIEW -t text/plain -d file:///sdcard/Documents/catatan.txt -n $UTAMA
 potret 13b-buka-berkas 6; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent HOME; sleep 2; adb shell am start -W -n $UTAMA; potret 14-kembali
-# Kunci Admin tidak boleh muncul di log.
+# Kunci Admin dan cookie tidak boleh muncul di log.
 adb logcat -d > catatan/logcat.txt
+if grep -q "kue-tiruan-" catatan/logcat.txt; then echo "COOKIE BOCOR DI LOG"; grep -n "kue-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
 if grep -q "kunci-tiruan-" catatan/logcat.txt; then echo "KUNCI BOCOR DI LOG"; grep -n "kunci-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
 if grep -E "ANR in $P|FATAL EXCEPTION" catatan/logcat.txt; then grep -A25 "FATAL EXCEPTION" catatan/logcat.txt | head -60; exit 1; fi
 # Uji bawaan KArchiver di perangkat.

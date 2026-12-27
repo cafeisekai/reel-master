@@ -32,6 +32,12 @@ def sinkron(alamat):
     return {"head": 2, "base": alamat + "/ia", "more": False, "next": {"rev": 2, "id": "m:m9"}, "items": it}
 
 
+SITUS = """<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Situs uji</title>
+<style>body{font:18px sans-serif;margin:0;background:#20242c;color:#eee}a,select{display:block;margin:16px;padding:28px;border-radius:12px;background:#3b5bdb;color:#fff;text-align:center;font-size:20px;width:calc(100% - 88px)}select{width:calc(100% - 32px)}</style>
+<a href="/unduhan/7">Unduh file</a><select aria-label="Pilih mutu"><option>1080p</option><option>720p</option></select><a href="/situs/baru" target="_blank">Buka jendela baru</a>
+<p id="p" style="margin:16px"></p><script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js" onload="p.textContent='IKLAN TERMUAT'" onerror="p.textContent='Iklan diblokir'"></script></html>""".encode()
+
+
 def job(i, stage, status, note, batch=None, files=(), **k):
     return {"id": i, "stage": stage, "status": status, "note": note, "batch": batch, "size": 734_003_200, "src": [f"https://contoh.com/berkas-{i}.mp4"],
             "timer": False, "files": [{"name": n, "state": s} for n, s in files], "opsi": {"alat": "otomatis", "preset": None, "hardsub": None}, **k}
@@ -105,6 +111,27 @@ class Tangani(BaseHTTPRequestHandler):
         j = urlsplit(self.path).path
         if j == "/v1/sync":
             return self.kirim(200, sinkron("http://" + self.headers["Host"]))
+        if j.startswith("/situs"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Set-Cookie", "sesi=kue-tiruan-77; HttpOnly; Path=/")
+            self.send_header("Content-Length", str(len(SITUS)))
+            self.end_headers()
+            return self.wfile.write(SITUS)
+        if j == "/unduhan/7":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", "attachment; filename=\"Perjalanan Senja.mp4\"")
+            self.send_header("Content-Length", "50000000")
+            self.end_headers()
+            try:
+                for _ in range(500):
+                    self.wfile.write(b"x" * 100_000)
+                print("UNDUHAN HABIS DIBACA HP", flush=True)
+            except OSError:
+                print("UNDUHAN DITUTUP HP", flush=True)
+            self.close_connection = True
+            return None
         if j.endswith(".mp4"):
             return self.berkas(pathlib.Path(__file__).parent / "contoh/uji.mp4", "video/mp4")
         apk = pathlib.Path(__file__).parent.parent / "keluaran/uji/baru.apk"
@@ -142,6 +169,10 @@ class Tangani(BaseHTTPRequestHandler):
             return self.kirim(200, {"id": badan["id"], "person": ORANG})
         if j.startswith("/v1/"):
             return self.kirim(400, {"error": "Tidak ada label"})
+        if j == "/api/jobs":
+            a = (badan.get("akses") or {}).get(badan["links"][0]) or {}
+            print("JOB BARU", badan["links"], "kuki", "sesi=kue-tiruan-77" in a.get("kuki", ""), "ua", "Firefox/" in a.get("ua", ""), "rujukan", a.get("rujukan"), "berkas", a.get("berkas"), flush=True)
+            return self.kirim(200, {"id": 10, "akses": bool(badan.get("akses"))})
         if j.endswith("/names"):
             no, isi = {}, []
             for p in badan.get("urutan") or [p for p, _ in BERKAS]:

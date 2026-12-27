@@ -156,6 +156,8 @@ Kiriman yang tidak selesai dalam 24 jam dihapus.
 
 ### `POST /api/jobs` (diperluas, isian baru semuanya opsional)
 `{"links":["..."],"batch":null,"alat":"otomatis","preset":null,"hardsub":null}` → `{"id":12}`.
+`akses` (opsional, mesin sejak 1.7.0): `{"<link>":{"kuki":"a=1; b=2","ua":"...","rujukan":"https://...","berkas":true}}` untuk link http di `links` yang sama. Hanya dipakai untuk link itu, tidak pernah dikirim balik, dan dihapus begitu job selesai mengunduh atau dibatalkan. `berkas` = di browser link ini berisi file; bila VPS mendapat halaman web, job gagal dengan penjelasan. Balasannya memuat `"akses":true`; tidak ada = mesin lama yang mengabaikan isian ini.
+
 `alat`: `otomatis`, `aria2`, `yt-dlp`, `rclone`. Link rclone berbentuk `remote:jalur/berkas`. `preset`: id preset, `null` = profil bawaan menurut dimensi di formulir. `hardsub`: `true`/`false` menimpa preset.
 Job di `/api/jobs` dan `/api/ws` mendapat isian tambahan `"opsi":{"alat":"otomatis","preset":"Nama preset atau null","hardsub":null}`.
 
