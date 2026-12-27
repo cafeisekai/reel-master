@@ -76,6 +76,9 @@ grep "UNDUHAN" catatan/server-tiruan.log || echo "UNDUHAN BELUM BERHENTI"
 ketuk "uBlock Origin aktif"; potret 34-ublock 8; [ -n "$(letak "uBlock Origin")" ] || { echo "JENDELA UBLOCK TIDAK TERBUKA"; exit 1; }; adb shell input keyevent BACK; sleep 2
 web 733; potret 35-pilihan 3; ketuk "720p"; sleep 2; potret 35b-dipilih 2; ketuk "Oke"; potret 35c-dijawab 3; [ -n "$(letak "Mutu 720p")" ] || { echo "JAWABAN TIDAK SAMPAI KE HALAMAN"; exit 1; }
 web 1007; potret 36-jendela 8; adb shell input keyevent BACK; sleep 3; potret 37-kembali
+web 1279; potret 37b-unduh-tab-baru 6; ketuk "Kirim ke Remoter"; potret 37c-terkirim 4
+grep -q "JOB BARU \['http://localhost:8088/unduhan/8'\] kuki True ua True rujukan http://localhost:8088/situs berkas True" catatan/server-tiruan.log || { echo "UNDUHAN DI TAB BARU TIDAK UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
+[ -n "$(letak "localhost:8088/situs")" ] || { echo "TIDAK KEMBALI KE HALAMAN ASAL"; exit 1; }
 adb shell input swipe 540 462 540 462 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
 ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 10; [ -n "$(letak "Setelan uBlock Origin")" ] || { echo "SETELAN UBLOCK TIDAK TERBUKA"; exit 1; }
 ketuk "Tutup browser"; sleep 2

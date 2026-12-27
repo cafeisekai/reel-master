@@ -340,9 +340,7 @@ object MesinGecko : MesinWeb {
         override fun onLocationChange(s: GeckoSession, url: String?, izin: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, diketuk: Boolean) {
             val u = url.orEmpty()
             if (u == "about:blank") return
-            tab.url = u
-            tab.galat = null
-            KeadaanBrowser.ingatTab()
+            KeadaanBrowser.sampai(tab, u)
         }
 
         override fun onCanGoBack(s: GeckoSession, bisa: Boolean) { tab.bisaMundur = bisa }
@@ -352,7 +350,7 @@ object MesinGecko : MesinWeb {
         override fun onLoadRequest(s: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
             if (Regex("(?i)(https?|about|blob|data|javascript|moz-extension|view-source):.*", RegexOption.DOT_MATCHES_ALL).matches(r.uri)) GeckoResult.allow() else GeckoResult.deny()
 
-        override fun onNewSession(s: GeckoSession, url: String): GeckoResult<GeckoSession> = GeckoResult.fromValue(sesiBaru(KeadaanBrowser.tabBaru(anak = true)))
+        override fun onNewSession(s: GeckoSession, url: String): GeckoResult<GeckoSession> = GeckoResult.fromValue(sesiBaru(KeadaanBrowser.tabAnak(tab)))
 
         override fun onLoadError(s: GeckoSession, url: String?, e: WebRequestError): GeckoResult<String>? {
             tab.galat = when (e.code) {
@@ -364,6 +362,7 @@ object MesinGecko : MesinWeb {
                 else -> "Halaman ini tidak bisa dibuka (kode ${e.code})."
             }
             if (!url.isNullOrEmpty()) tab.url = url
+            KeadaanBrowser.perlihatkan(tab)
             return null
         }
 

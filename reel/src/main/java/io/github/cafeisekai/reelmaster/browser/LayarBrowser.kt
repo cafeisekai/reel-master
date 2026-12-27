@@ -118,7 +118,7 @@ internal fun LayarBrowser(saatTutup: () -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth().then(if (penuh) Modifier else Modifier.clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)))) {
             val galat = tab.galat
             when {
-                tab.url.isEmpty() -> HalamanAwal()
+                tab.url.isEmpty() && !tab.anak -> HalamanAwal()
                 galat != null -> Surface(Modifier.fillMaxSize()) { Kosong(R.drawable.lucide_wifi_off, "Halaman tidak terbuka", galat, tombol = "Coba lagi") { k.mesin.muatUlang(tab) } }
                 else -> k.mesin.Halaman(tab, Modifier.fillMaxSize())
             }
@@ -381,7 +381,7 @@ private fun LembarTekanan(t: Tekanan) {
         t.media?.let { m -> add(Triple(R.drawable.lucide_send, "Kirim gambar atau video ini", { k.tangkap(m, namaBerkas(m, null), 0, true, k.aktif) })) }
         t.link?.let { l ->
             add(Triple(R.drawable.lucide_link, "Kirim link ini", { k.tangkap(l, t.judul.ifBlank { namaBerkas(l, null) }, 0, false, k.aktif) }))
-            add(Triple(R.drawable.lucide_plus, "Buka di tab baru", { k.tabBaru(l); Unit }))
+            add(Triple(R.drawable.lucide_plus, "Buka di tab baru", { val asal = k.aktif; k.tabBaru(l).induk = asal }))
             add(Triple(R.drawable.lucide_copy, "Salin link", { salin(konteks, l) }))
         }
     }

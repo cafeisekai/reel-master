@@ -17,6 +17,7 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -38,9 +39,17 @@ class TabWeb(val id: Int, url: String = "") {
     var diblokir by mutableStateOf("")
     /** Dibuka oleh halaman lain; Kembali di halaman pertamanya menutup tab ini. */
     var anak = false
+    /** Tab yang membuka tab ini. */
+    var induk: TabWeb? = null
+    /** Halaman yang benar-benar tampil. Kosong = belum ada, misalnya karena alamatnya ternyata file. */
+    var halaman = ""
+    /** Dibuka situs dan belum jelas isinya halaman atau file, jadi belum diperlihatkan. */
+    var menunggu = false
 
     val nama get() = judul.ifBlank { url.ifBlank { "Tab baru" } }
 }
+
+private const val TUNGGU_TAB = 2500L
 
 /** Mesin browser. Dipisah supaya layarnya bisa diuji tanpa Firefox. */
 interface MesinWeb {
@@ -188,7 +197,37 @@ object KeadaanBrowser {
         return t
     }
 
+    /** Tab yang diminta situs. Baru diperlihatkan setelah isinya terbukti halaman, atau bila jawabannya lama. */
+    fun tabAnak(induk: TabWeb): TabWeb {
+        val t = TabWeb(++nomor)
+        t.anak = true
+        t.induk = induk
+        t.menunggu = true
+        tabs += t
+        Reel.lingkup.launch(Dispatchers.Main) {
+            delay(TUNGGU_TAB)
+            perlihatkan(t)
+        }
+        return t
+    }
+
+    fun perlihatkan(t: TabWeb) {
+        if (!t.menunggu || t !in tabs) return
+        t.menunggu = false
+        if (aktif === t.induk) aktif = t
+    }
+
+    /** Dipanggil mesin saat halaman di [t] berganti. */
+    fun sampai(t: TabWeb, url: String) {
+        t.url = url
+        t.halaman = url
+        t.galat = null
+        perlihatkan(t)
+        ingatTab()
+    }
+
     fun pilih(t: TabWeb) {
+        t.menunggu = false
         aktif = t
         daftarTab = false
         ingatTab()
@@ -199,7 +238,7 @@ object KeadaanBrowser {
         if (i < 0) return
         mesin.tutup(t)
         tabs.removeAt(i)
-        if (aktif === t) aktif = tabs.getOrNull(i - 1) ?: tabs.firstOrNull() ?: tabBaru()
+        if (aktif === t) aktif = t.induk?.takeIf { it in tabs } ?: tabs.getOrNull(i - 1) ?: tabs.firstOrNull() ?: tabBaru()
         ingatTab()
     }
 
@@ -237,15 +276,24 @@ object KeadaanBrowser {
 
     /** Browser mendapat file: tawarkan ke Remoter. File yang hanya ada di dalam halaman tidak punya alamat untuk VPS. */
     fun tangkap(link: String, nama: String, ukuran: Long, berkas: Boolean, tab: TabWeb?) {
-        if (!link.startsWith("http")) {
-            beriTahu("File ini dibuat di dalam halaman, jadi tidak punya link untuk VPS")
-            return
+        val induk = tab?.induk?.takeIf { it in tabs }
+        val tanpaHalaman = tab != null && tab.halaman.isEmpty()
+        val asal = when {
+            tab == null -> ""
+            tanpaHalaman -> induk?.halaman.orEmpty()
+            tab.url != tab.halaman -> "" // alamatnya diketik sendiri
+            else -> tab.halaman
         }
-        val rujukan = tab?.url?.takeIf { it.startsWith("http") && it != link }.orEmpty()
-        galatKirim = null
-        sertakanKuki = true
+        val rujukan = asal.takeIf { it.startsWith("http") && it != link }.orEmpty()
+        // Tab yang ternyata cuma berisi file ditutup; tab lain kembali menunjukkan halaman yang memang tampil.
+        val tutupTab = berkas && tanpaHalaman && induk != null
+        if (berkas && tab != null && !tutupTab) tab.url = tab.halaman
         Reel.lingkup.launch(Dispatchers.Main) {
-            val t = Tangkapan(link, nama, ukuran, berkas, mesin.kuki(link), tab?.let { mesin.ua(it) }.orEmpty(), rujukan)
+            if (tutupTab) tutup(tab)
+            if (!link.startsWith("http")) return@launch beriTahu("File ini dibuat di dalam halaman, jadi tidak punya link untuk VPS")
+            galatKirim = null
+            sertakanKuki = true
+            val t = Tangkapan(link, nama, ukuran, berkas, mesin.kuki(link), (if (tutupTab) induk else tab)?.let { mesin.ua(it) }.orEmpty(), rujukan)
             tangkapan = t
         }
     }

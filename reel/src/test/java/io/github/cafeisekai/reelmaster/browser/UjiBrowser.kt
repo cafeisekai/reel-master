@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 
 class MesinTiruan : MesinWeb {
     val catatan = mutableListOf<String>()
-    override fun buka(tab: TabWeb, url: String) { catatan += "buka $url"; tab.aman = url.startsWith("https"); tab.judul = "Situs " + situs(url) }
+    override fun buka(tab: TabWeb, url: String) { catatan += "buka $url"; tab.aman = url.startsWith("https"); tab.judul = "Situs " + situs(url); if ("/unduh" !in url) KeadaanBrowser.sampai(tab, url) }
     override fun muatUlang(tab: TabWeb) { catatan += "ulang" }
     override fun berhenti(tab: TabWeb) {}
     override fun mundur(tab: TabWeb) { catatan += "mundur" }
@@ -154,6 +154,57 @@ class UjiBrowser : ServerUji() {
         KeadaanBrowser.tangkapan = null
         KeadaanBrowser.tangkap("blob:https://a.test/1", "a.mp4", 0, true, KeadaanBrowser.aktif)
         ada("tidak punya link untuk VPS")
+    }
+
+    @Test
+    fun unduhan_di_tab_baru() {
+        KeadaanBrowser.mulai()
+        KeadaanBrowser.buka("rahasia.test/halaman")
+        val asal = KeadaanBrowser.aktif!!
+        KeadaanBrowser.tabBaru("https://lain.test")
+        KeadaanBrowser.pilih(asal)
+
+        // Isinya file: tabnya tidak pernah terlihat, dan halaman asalnya ikut terkirim.
+        val file = KeadaanBrowser.tabAnak(asal)
+        assertEquals(asal, KeadaanBrowser.aktif)
+        KeadaanBrowser.tangkap("https://dl.test/1", "a.mp4", 1, true, file)
+        tunggu { KeadaanBrowser.tangkapan != null }
+        assertEquals("https://rahasia.test/halaman", KeadaanBrowser.tangkapan!!.rujukan)
+        assertEquals("Firefox/162", KeadaanBrowser.tangkapan!!.ua)
+        assertEquals(2, KeadaanBrowser.tabs.size)
+        assertEquals(asal, KeadaanBrowser.aktif)
+
+        // Isinya halaman: diperlihatkan, dan tidak ditutup walau kemudian memberi file.
+        KeadaanBrowser.tangkapan = null
+        val halaman = KeadaanBrowser.tabAnak(asal)
+        KeadaanBrowser.sampai(halaman, "https://tunggu.test/hitung-mundur")
+        assertEquals(halaman, KeadaanBrowser.aktif)
+        KeadaanBrowser.tangkap("https://dl.test/2", "b.mp4", 1, true, halaman)
+        tunggu { KeadaanBrowser.tangkapan != null }
+        assertEquals("https://tunggu.test/hitung-mundur", KeadaanBrowser.tangkapan!!.rujukan)
+        assertEquals(halaman, KeadaanBrowser.aktif)
+        KeadaanBrowser.tutup(halaman)
+        assertEquals("kembali ke pembukanya, bukan tab di sebelahnya", asal, KeadaanBrowser.aktif)
+
+        // Tekan lama lalu buka file di tab baru, dan alamat file yang diketik sendiri.
+        KeadaanBrowser.tangkapan = null
+        val dibuka = KeadaanBrowser.tabBaru("https://dl.test/unduh/3").also { it.induk = asal }
+        KeadaanBrowser.tangkap("https://dl.test/unduh/3", "c.mp4", 1, true, dibuka)
+        tunggu { KeadaanBrowser.tangkapan != null }
+        assertEquals("https://rahasia.test/halaman", KeadaanBrowser.tangkapan!!.rujukan)
+        assertEquals(asal, KeadaanBrowser.aktif)
+        KeadaanBrowser.tangkapan = null
+        KeadaanBrowser.buka("https://dl.test/unduh/4")
+        KeadaanBrowser.tangkap("https://dl.test/unduh/4", "d.mp4", 1, true, asal)
+        tunggu { KeadaanBrowser.tangkapan != null }
+        assertEquals("", KeadaanBrowser.tangkapan!!.rujukan)
+        assertEquals("https://rahasia.test/halaman", asal.url)
+
+        // Jawabannya lama: diperlihatkan supaya ketukan tidak terasa diabaikan.
+        val lambat = KeadaanBrowser.tabAnak(asal)
+        assertEquals(asal, KeadaanBrowser.aktif)
+        KeadaanBrowser.perlihatkan(lambat)
+        assertEquals(lambat, KeadaanBrowser.aktif)
     }
 
     @Test
