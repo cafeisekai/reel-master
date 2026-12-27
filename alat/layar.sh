@@ -66,18 +66,17 @@ if [ -n "$(letak "Nama dasar video (kosong = nama asli)")" ]; then
 fi
 # Browser dengan Firefox sungguhan: halaman ber-cookie, iklan, tombol download, lalu link masuk ke Remoter.
 ketuk "Browser"; potret 30-browser 12; ketuk "Alamat"; sleep 2; adb shell input text "localhost:8088/situs"; adb shell input keyevent ENTER; potret 31-situs 20
-ketuk "Unduh file"; potret 32-tangkap 5
+web() { adb shell input tap 540 "$1"; } # letak isi halaman web di uiautomator tidak bisa diandalkan
+web 451; potret 32-tangkap 6
 ketuk "Kirim ke Remoter"; potret 33-terkirim 4
 grep -q "JOB BARU \['http://localhost:8088/unduhan/7'\] kuki True ua True rujukan http://localhost:8088/situs berkas True" catatan/server-tiruan.log || { echo "LINK BROWSER TIDAK SAMPAI UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
 grep "UNDUHAN" catatan/server-tiruan.log || true
 [ -n "$(letak "uBlock Origin aktif")" ] || { echo "UBLOCK TIDAK AKTIF"; exit 1; }
+[ -n "$(letak "Iklan diblokir")" ] || { echo "IKLAN TIDAK DIBLOKIR"; exit 1; }
 ketuk "uBlock Origin aktif"; potret 34-ublock 6; adb shell input keyevent BACK; sleep 2
-ketuk "Pilih mutu"; potret 35-pilihan 3; ketuk "720p"; sleep 2
-ketuk "Buka jendela baru"; potret 36-jendela 8; adb shell input keyevent BACK; sleep 3; potret 37-kembali
-xy=$(letak "Unduh file"); if [ -n "$xy" ]; then
-  # shellcheck disable=SC2086
-  set -- $xy; adb shell input swipe "$1" "$2" "$1" "$2" 1200; potret 38-tekan-lama 3; adb shell input keyevent BACK; sleep 2
-fi
+web 722; potret 35-pilihan 3; ketuk "720p"; sleep 2; potret 35b-dipilih 2
+web 996; potret 36-jendela 8; adb shell input keyevent BACK; sleep 3; potret 37-kembali
+adb shell input swipe 540 451 540 451 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
 ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 8
 ketuk "Tutup browser"; sleep 2
 ketuk "Termux"; potret 04-termux

@@ -105,7 +105,8 @@ internal fun LayarBrowser(saatTutup: () -> Unit) {
     BilahSistem(k.layarPenuh)
 
     val penuh = k.layarPenuh
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).then(if (penuh) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding())) {
+    // Surface, bukan sekadar latar: warna ikon dan teks mengikuti temanya.
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) { Column(if (penuh) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
         if (!penuh) BilahAlamat(tab, saatTutup)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val galat = tab.galat
@@ -120,7 +121,7 @@ internal fun LayarBrowser(saatTutup: () -> Unit) {
             if (k.terkumpul.isNotEmpty()) BilahTerkumpul()
             BilahBawah(tab)
         }
-    }
+    } }
 
     k.tangkapan?.let { LembarTangkapan(it) }
     k.tekanan?.let { LembarTekanan(it) }
