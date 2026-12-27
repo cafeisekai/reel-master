@@ -88,7 +88,7 @@ class UjiBrowser : ServerUji() {
         jawab = { m -> if (m.jalur == "/api/jobs") balas("""{"id":31,"akses":true}""") else null }
         pasang { LayarRemoter() }
         layar.onNodeWithContentDescription("Browser").performClick()
-        ada("Cari situsnya")
+        ada("Cara mengambil file")
         potret("browser-awal")
         layar.onNodeWithContentDescription("Alamat").performClick()
         layar.onNodeWithContentDescription("Alamat").performTextReplacement("rahasia.test/halaman")
@@ -119,7 +119,7 @@ class UjiBrowser : ServerUji() {
         jawab = { m -> if (m.jalur == "/api/jobs") balas("""{"id":32}""") else null }
         KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
         pasang { LayarRemoter() }
-        ada("Cari situsnya")
+        ada("Cara mengambil file")
         KeadaanBrowser.buka("rahasia.test")
         val tab = KeadaanBrowser.aktif!!
         for ((i, link) in listOf("https://rahasia.test/1", "https://rahasia.test/2", "https://bebas.test/3").withIndex()) {
@@ -145,7 +145,7 @@ class UjiBrowser : ServerUji() {
         jawab = { balas("""{"detail":"Link tidak dikenali"}""", 400) }
         KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
         pasang { LayarRemoter() }
-        ada("Cari situsnya")
+        ada("Cara mengambil file")
         KeadaanBrowser.tangkap("https://a.test/1", "a.mp4", 0, true, KeadaanBrowser.aktif)
         ada("Kirim ke Remoter")
         layar.onNodeWithText("Kirim ke Remoter").performClick()
@@ -192,7 +192,7 @@ class UjiBrowser : ServerUji() {
     fun pertanyaan_dari_halaman() {
         KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
         pasang { LayarRemoter() }
-        ada("Cari situsnya")
+        ada("Cara mengambil file")
         var jawaban: List<String>? = null
         KeadaanBrowser.tanya += Pertanyaan(
             "", "Pilih mutu", Pertanyaan.Jenis.SATU, pilihan = listOf(Pertanyaan.Opsi("0", "Video", judul = true), Pertanyaan.Opsi("1", "1080p", terpilih = true), Pertanyaan.Opsi("2", "720p"), Pertanyaan.Opsi("3", "4K", mati = true)),

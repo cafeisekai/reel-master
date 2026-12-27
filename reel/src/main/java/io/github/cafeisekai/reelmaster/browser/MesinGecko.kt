@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -138,6 +139,7 @@ object MesinGecko : MesinWeb {
         s.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCloseRequest(s: GeckoSession) { KeadaanBrowser.perisai = false }
         }
+        s.open(mesin())
         jendelaPerisai = s
         KeadaanBrowser.perisai = true
         return GeckoResult.fromValue(s)
@@ -145,7 +147,15 @@ object MesinGecko : MesinWeb {
 
     override fun bukaPerisai(tab: TabWeb) {
         val a = aksiTab[tab.id] ?: aksiUmum
-        if (a != null) a.click() else KeadaanBrowser.beriTahu(KeadaanBrowser.galatPerisai ?: "uBlock Origin belum siap, coba sebentar lagi")
+        if (a == null) return KeadaanBrowser.beriTahu(KeadaanBrowser.galatPerisai ?: "uBlock Origin belum siap, coba sebentar lagi")
+        tandaiAktif(tab)
+        a.click()
+        // Kalau Firefox tidak menjawab, buka halaman jendelanya langsung.
+        Reel.lingkup.launch(Dispatchers.Main) {
+            delay(1200)
+            val alamat = ublock?.metaData?.baseUrl ?: return@launch
+            if (!KeadaanBrowser.perisai && KeadaanBrowser.aktif === tab) bukaJendela().accept { it?.loadUri(alamat + "popup-fenix.html") }
+        }
     }
 
     override fun setelanPerisai() {
@@ -177,7 +187,19 @@ object MesinGecko : MesinWeb {
         return s
     }
 
-    override fun buka(tab: TabWeb, url: String) = sesiTerbuka(tab).loadUri(url)
+    override fun buka(tab: TabWeb, url: String) {
+        sesiTerbuka(tab).loadUri(url)
+        tandaiAktif(tab)
+    }
+
+    /** uBlock perlu tahu tab mana yang sedang dilihat. Sesi tab baru dibuka belakangan oleh Firefox, jadi ini diulang tiap halaman mulai dimuat. */
+    private fun tandaiAktif(tab: TabWeb) {
+        if (tampak !== tab) return
+        sesi[tab.id]?.takeIf { it.isOpen }?.let {
+            it.setActive(true)
+            runtime?.webExtensionController?.setTabActive(it, true)
+        }
+    }
 
     override fun muatUlang(tab: TabWeb) {
         tab.galat = null
@@ -207,15 +229,17 @@ object MesinGecko : MesinWeb {
     }
 
     override fun tampilkan(tab: TabWeb?) {
-        if (tampak !== tab) tampak?.let { lama -> sesi[lama.id]?.takeIf { it.isOpen }?.setActive(false) }
+        if (tampak !== tab) tampak?.let { lama ->
+            sesi[lama.id]?.takeIf { it.isOpen }?.let {
+                it.setActive(false)
+                runtime?.webExtensionController?.setTabActive(it, false)
+            }
+        }
         tampak = tab
         if (tab == null) return
-        val m = mesin() // disiapkan sejak browser dibuka, supaya uBlock sudah terpasang sebelum halaman pertama
+        mesin() // disiapkan sejak browser dibuka, supaya uBlock sudah terpasang sebelum halaman pertama
         if (tab.url.isNotEmpty() && tab.galat == null && sesi[tab.id]?.isOpen != true) buka(tab, tab.url)
-        sesi[tab.id]?.takeIf { it.isOpen }?.let {
-            it.setActive(true)
-            m.webExtensionController.setTabActive(it, true)
-        }
+        tandaiAktif(tab)
     }
 
     // ---------- cookie ----------
@@ -284,8 +308,13 @@ object MesinGecko : MesinWeb {
 
         override fun onExternalResponse(s: GeckoSession, r: WebResponse) {
             fun kepala(nama: String) = r.headers.entries.firstOrNull { it.key.equals(nama, true) }?.value
-            // HP tidak ikut mengunduh: sambungannya langsung ditutup.
-            Reel.lingkup.launch(Dispatchers.IO) { runCatching { r.body?.close() } }
+            // HP tidak ikut mengunduh: sambungannya langsung ditutup. Firefox menahan alirannya sampai ada yang membaca,
+            // dan aliran yang masih ditahan tidak ikut putus saat ditutup. Jadi baca satu byte dulu.
+            Reel.lingkup.launch(Dispatchers.IO) {
+                r.setReadTimeoutMillis(10_000)
+                runCatching { r.body?.read() }
+                runCatching { r.body?.close() }
+            }
             KeadaanBrowser.tangkap(r.uri, namaBerkas(r.uri, kepala("Content-Disposition")), kepala("Content-Length")?.trim()?.toLongOrNull() ?: 0, true, tab)
         }
 
@@ -332,6 +361,7 @@ object MesinGecko : MesinWeb {
         }
 
         override fun onPageStart(s: GeckoSession, url: String) {
+            tandaiAktif(tab)
             tab.progres = 5
             tab.diblokir = ""
         }

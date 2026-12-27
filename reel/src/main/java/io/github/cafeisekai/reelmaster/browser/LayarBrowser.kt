@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,8 +38,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -56,9 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -72,6 +74,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -84,9 +87,13 @@ import io.github.cafeisekai.reelmaster.ui.BarisKartu
 import io.github.cafeisekai.reelmaster.ui.BarisSaklar
 import io.github.cafeisekai.reelmaster.ui.DialogYakin
 import io.github.cafeisekai.reelmaster.ui.Ikon
+import io.github.cafeisekai.reelmaster.ui.IkonBulat
 import io.github.cafeisekai.reelmaster.ui.JudulBagian
+import io.github.cafeisekai.reelmaster.ui.Kartu
+import io.github.cafeisekai.reelmaster.ui.KolomGulir
 import io.github.cafeisekai.reelmaster.ui.Kosong
 import io.github.cafeisekai.reelmaster.ui.Lembar
+import io.github.cafeisekai.reelmaster.ui.SusunanKartu
 import io.github.cafeisekai.reelmaster.ui.TombolIkon
 import io.github.cafeisekai.reelmaster.ui.teksUkuran
 
@@ -106,15 +113,16 @@ internal fun LayarBrowser(saatTutup: () -> Unit) {
 
     val penuh = k.layarPenuh
     // Surface, bukan sekadar latar: warna ikon dan teks mengikuti temanya.
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) { Column(if (penuh) Modifier else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) { Column(if (penuh) Modifier else Modifier.statusBarsPadding().imePadding()) {
         if (!penuh) BilahAlamat(tab, saatTutup)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().then(if (penuh) Modifier else Modifier.clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)))) {
             val galat = tab.galat
             when {
                 tab.url.isEmpty() -> HalamanAwal()
                 galat != null -> Surface(Modifier.fillMaxSize()) { Kosong(R.drawable.lucide_wifi_off, "Halaman tidak terbuka", galat, tombol = "Coba lagi") { k.mesin.muatUlang(tab) } }
                 else -> k.mesin.Halaman(tab, Modifier.fillMaxSize())
             }
+            if (!penuh && tab.progres < 100) LinearProgressIndicator({ tab.progres / 100f }, Modifier.fillMaxWidth().align(Alignment.TopCenter), drawStopIndicator = {})
             SnackbarHost(k.pesan, Modifier.align(Alignment.BottomCenter))
         }
         if (!penuh) {
@@ -153,14 +161,8 @@ private fun BilahAlamat(tab: TabWeb, saatTutup: () -> Unit) {
     val konteks = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var hapus by remember { mutableStateOf(false) }
-    val warna = MaterialTheme.colorScheme.primary
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp).drawBehind {
-            if (tab.progres < 100) drawRect(warna, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height), size = Size(size.width * tab.progres / 100f, 3.dp.toPx()))
-        },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TombolIkon(R.drawable.lucide_x, "Tutup browser", saatKlik = saatTutup)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TombolIkon(R.drawable.lucide_arrow_left, "Tutup browser", saatKlik = saatTutup)
         IsianAlamat(tab, Modifier.weight(1f))
         Box {
             TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu browser") { menu = true }
@@ -206,8 +208,8 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
         }),
         decorationBox = { dalam ->
             Row(
-                Modifier.heightIn(min = 44.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape).padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (!mengetik && tab.url.isNotEmpty()) Ikon(
                     if (tab.aman) R.drawable.lucide_lock else R.drawable.lucide_lock_open, if (tab.aman) "Sambungan aman" else "Sambungan tidak aman", Modifier.size(16.dp),
@@ -217,74 +219,99 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
                     if ((if (mengetik) isi.text else tampil).isEmpty()) Text("Cari atau ketik alamat", style = gaya, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     dalam()
                 }
+                if (mengetik && isi.text.isNotEmpty()) Ikon(
+                    R.drawable.lucide_x, "Kosongkan alamat", Modifier.size(20.dp).clip(CircleShape).clickable { isi = TextFieldValue() }, MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
     )
 }
 
+/** Sama dengan bilah utama Reel Master: ikon di atas nama. */
 @Composable
-private fun BilahBawah(tab: TabWeb) {
+private fun BilahBawah(tab: TabWeb) = NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
     val k = KeadaanBrowser
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-        TombolIkon(R.drawable.lucide_arrow_left, "Mundur", aktif = tab.bisaMundur) { k.mesin.mundur(tab) }
-        TombolIkon(R.drawable.lucide_arrow_right, "Maju", aktif = tab.bisaMaju) { k.mesin.maju(tab) }
-        if (tab.progres < 100) TombolIkon(R.drawable.lucide_x, "Berhenti memuat") { k.mesin.berhenti(tab) }
-        else TombolIkon(R.drawable.lucide_rotate_cw, "Muat ulang", aktif = tab.url.isNotEmpty()) { k.mesin.muatUlang(tab) }
-        BadgedBox({ if (tab.diblokir.isNotEmpty()) Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer) { Text(tab.diblokir) } }) {
-            TombolIkon(
-                if (k.perisaiSiap) R.drawable.lucide_shield_check else R.drawable.lucide_shield,
-                if (k.perisaiSiap) "uBlock Origin aktif" else "uBlock Origin belum siap",
-            ) { k.mesin.bukaPerisai(tab) }
+    val memuat = tab.progres < 100
+    Tindakan(R.drawable.lucide_arrow_left, "Mundur", aktif = tab.bisaMundur) { k.mesin.mundur(tab) }
+    Tindakan(R.drawable.lucide_arrow_right, "Maju", aktif = tab.bisaMaju) { k.mesin.maju(tab) }
+    Tindakan(if (memuat) R.drawable.lucide_x else R.drawable.lucide_rotate_cw, if (memuat) "Berhenti" else "Muat ulang", aktif = tab.url.isNotEmpty()) {
+        if (memuat) k.mesin.berhenti(tab) else k.mesin.muatUlang(tab)
+    }
+    Tindakan(
+        if (k.perisaiSiap) R.drawable.lucide_shield_check else R.drawable.lucide_shield, "uBlock", tab.diblokir,
+        ket = if (k.perisaiSiap) "uBlock Origin aktif" else "uBlock Origin belum siap",
+    ) { k.mesin.bukaPerisai(tab) }
+    Tindakan(R.drawable.lucide_layout_grid, "Tab", if (k.tabs.size > 1) "${k.tabs.size}" else "", ket = "Daftar tab") { k.daftarTab = true }
+}
+
+@Composable
+private fun RowScope.Tindakan(ikon: Int, nama: String, lencana: String = "", aktif: Boolean = true, ket: String? = null, saatKlik: () -> Unit) = NavigationBarItem(
+    selected = false, onClick = saatKlik, enabled = aktif,
+    modifier = if (ket == null) Modifier else Modifier.semantics { contentDescription = ket },
+    icon = {
+        BadgedBox({ if (lencana.isNotEmpty()) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text(lencana) } }) { Ikon(ikon, null) }
+    },
+    label = { Text(nama, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, letterSpacing = 0.sp) },
+)
+
+@Composable
+private fun HalamanAwal() = Surface(Modifier.fillMaxSize()) {
+    val k = KeadaanBrowser
+    KolomGulir(PaddingValues()) {
+        if (k.favorit.isNotEmpty()) {
+            JudulBagian("Favorit")
+            SusunanKartu {
+                k.favorit.forEachIndexed { i, f ->
+                    BarisKartu(
+                        f.judul, i, k.favorit.size, keterangan = situs(f.url), ikon = R.drawable.lucide_star, barisJudul = 1,
+                        belakang = { TombolIkon(R.drawable.lucide_x, "Hapus ${f.judul}") { k.ubahFavorit(f.url, f.judul) } },
+                    ) { k.buka(f.url) }
+                }
+            }
         }
-        BadgedBox({ if (k.tabs.size > 1) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("${k.tabs.size}") } }) {
-            TombolIkon(R.drawable.lucide_layout_grid, "Daftar tab") { k.daftarTab = true }
+        JudulBagian("Cara mengambil file")
+        Kartu {
+            Langkah(R.drawable.lucide_globe, "Buka situsnya", "Ketik alamat atau kata pencarian di atas.")
+            Langkah(R.drawable.lucide_download, "Ketuk tombol download", "Filenya tidak diunduh ke HP, hanya linknya yang diambil. Bisa juga tekan lama link, gambar, atau video.")
+            Langkah(R.drawable.lucide_send, "Kirim ke VPS", "VPS yang mengunduh, lalu job masuk antrean seperti biasa.")
+        }
+        val galat = k.galatPerisai
+        Kartu {
+            Langkah(
+                if (k.perisaiSiap) R.drawable.lucide_shield_check else R.drawable.lucide_shield, if (k.perisaiSiap) "uBlock Origin aktif" else if (galat == null) "Menyiapkan uBlock Origin…" else "uBlock Origin tidak aktif",
+                galat ?: "Iklan dan jendela yang muncul sendiri diblokir.",
+            )
         }
     }
 }
 
 @Composable
-private fun HalamanAwal() = Surface(Modifier.fillMaxSize()) {
-    val k = KeadaanBrowser
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        item {
-            Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Cari situsnya, lalu ketuk tombol download seperti biasa.", style = MaterialTheme.typography.titleMedium)
-                Keterangan("Filenya tidak diunduh ke HP. Linknya ditangkap dan kamu tinggal mengirimnya ke Remoter. Tekan lama sebuah link, gambar, atau video untuk mengirimnya juga.")
-                k.galatPerisai?.let { Keterangan(it, salah = true) }
-            }
-        }
-        if (k.favorit.isNotEmpty()) item { JudulBagian("Favorit") }
-        items(k.favorit.size, key = { k.favorit[it].url }) { i ->
-            val f = k.favorit[i]
-            BarisKartu(
-                f.judul, i, k.favorit.size, keterangan = situs(f.url), ikon = R.drawable.lucide_star, barisJudul = 1,
-                belakang = { TombolIkon(R.drawable.lucide_x, "Hapus ${f.judul}") { k.ubahFavorit(f.url, f.judul) } },
-            ) { k.buka(f.url) }
-        }
+private fun Langkah(ikon: Int, judul: String, teks: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    IkonBulat(ikon)
+    Column(Modifier.weight(1f)) {
+        Text(judul, style = MaterialTheme.typography.titleMedium)
+        Keterangan(teks)
     }
 }
 
 // ---------- mengirim ke Remoter ----------
 
 @Composable
-private fun PilihanKuki(ada: Boolean) {
-    val k = KeadaanBrowser
-    if (ada) BarisSaklar(
-        "Sertakan cookie", k.sertakanKuki, 0, 1, ikon = R.drawable.lucide_cookie,
-        keterangan = "Perlu untuk situs yang butuh masuk akun. Dipakai VPS-mu untuk link ini saja, lalu dihapus setelah diunduh.",
-    ) { k.sertakanKuki = it }
-}
-
-@Composable
 private fun LembarTangkapan(t: Tangkapan) {
     val k = KeadaanBrowser
     Lembar(if (t.berkas) "File siap diunduh" else "Kirim link ke Remoter", { if (!k.mengirim) k.tangkapan = null }) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.padding(horizontal = 4.dp)) {
-                Text(t.nama, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.MiddleEllipsis)
-                Keterangan(listOfNotNull(teksUkuran(t.ukuran).takeIf { t.ukuran > 0 }, situs(t.link)).joinToString(" · "))
+            val ada = t.kuki.isNotEmpty()
+            SusunanKartu {
+                BarisKartu(
+                    t.nama, 0, if (ada) 2 else 1, ikon = ikonBerkas(t), barisJudul = 3,
+                    keterangan = listOfNotNull(teksUkuran(t.ukuran).takeIf { t.ukuran > 0 }, situs(t.link)).joinToString(" · "),
+                ) {}
+                if (ada) BarisSaklar(
+                    "Sertakan cookie", k.sertakanKuki, 1, 2, ikon = R.drawable.lucide_cookie,
+                    keterangan = "Perlu untuk situs yang butuh masuk akun. Dipakai VPS-mu untuk link ini saja, lalu dihapus setelah diunduh.",
+                ) { k.sertakanKuki = it }
             }
-            PilihanKuki(t.kuki.isNotEmpty())
             k.galatKirim?.let { Keterangan(it, salah = true) }
             TombolKunci(k.galatKirim)
             Button({ k.kirim(listOf(t)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text(if (k.mengirim) "Mengirim…" else "Kirim ke Remoter") }
@@ -294,15 +321,25 @@ private fun LembarTangkapan(t: Tangkapan) {
     }
 }
 
+private fun ikonBerkas(t: Tangkapan) = when (t.nama.substringAfterLast('.').lowercase()) {
+    "mp4", "mkv", "webm", "mov", "avi", "m4v", "ts" -> R.drawable.lucide_file_video
+    "jpg", "jpeg", "png", "webp", "gif", "avif" -> R.drawable.lucide_file_image
+    "zip", "rar", "7z" -> R.drawable.lucide_file_archive
+    else -> if (t.berkas) R.drawable.lucide_file else R.drawable.lucide_link
+}
+
 @Composable
 private fun BilahTerkumpul() {
     val k = KeadaanBrowser
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).clickable { k.galatKirim = null; k.lihatTerkumpul = true }.padding(horizontal = 16.dp).heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        { k.galatKirim = null; k.lihatTerkumpul = true }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Text("${k.terkumpul.size} link terkumpul", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        Text("Lihat dan kirim", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.padding(horizontal = 18.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Ikon(R.drawable.lucide_list_checks, null, Modifier.size(20.dp))
+            Text("${k.terkumpul.size} link terkumpul", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text("Lihat dan kirim", style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
@@ -317,7 +354,7 @@ private fun LembarTerkumpul() {
         LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             items(k.terkumpul.toList(), key = { it.link }) { t ->
                 BarisKartu(
-                    t.nama, k.terkumpul.indexOf(t), k.terkumpul.size, barisJudul = 1,
+                    t.nama, k.terkumpul.indexOf(t), k.terkumpul.size, barisJudul = 1, ikon = ikonBerkas(t),
                     keterangan = listOfNotNull(teksUkuran(t.ukuran).takeIf { t.ukuran > 0 }, situs(t.link), "dengan cookie".takeIf { t.kuki.isNotEmpty() }).joinToString(" · "),
                     belakang = { TombolIkon(R.drawable.lucide_x, "Buang ${t.nama}", aktif = !k.mengirim) { k.terkumpul.remove(t) } },
                 ) {}
@@ -369,7 +406,7 @@ private fun LembarTab() {
             items(k.tabs.size, key = { k.tabs[it].id }) { i ->
                 val t = k.tabs[i]
                 BarisKartu(
-                    t.nama, i, k.tabs.size, keterangan = if (t.url.isEmpty()) null else situs(t.url), terpilih = t === k.aktif, barisJudul = 1,
+                    t.nama, i, k.tabs.size, ikon = R.drawable.lucide_globe, keterangan = if (t.url.isEmpty()) null else situs(t.url), terpilih = t === k.aktif, barisJudul = 1,
                     belakang = { TombolIkon(R.drawable.lucide_x, "Tutup ${t.nama}") { k.tutup(t) } },
                 ) { k.pilih(t) }
             }

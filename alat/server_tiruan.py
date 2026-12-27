@@ -122,14 +122,20 @@ class Tangani(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Disposition", "attachment; filename=\"Perjalanan Senja.mp4\"")
-            self.send_header("Content-Length", "50000000")
+            self.send_header("Content-Length", "900000000")
             self.end_headers()
+            n, sebab = 0, "habis dibaca"
+            self.connection.settimeout(5)
             try:
-                for _ in range(500):
+                while n < 900_000_000:
                     self.wfile.write(b"x" * 100_000)
-                print("UNDUHAN HABIS DIBACA HP", flush=True)
+                    n += 100_000
+                    time.sleep(0.01)  # sekitar 10 MB per detik
+            except TimeoutError:
+                sebab = "tidak dibaca lagi"
             except OSError:
-                print("UNDUHAN DITUTUP HP", flush=True)
+                sebab = "diputus HP"
+            print(f"UNDUHAN BERHENTI DI {n // 1_000_000} MB, {sebab}", flush=True)
             self.close_connection = True
             return None
         if j.endswith(".mp4"):
