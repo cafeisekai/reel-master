@@ -348,7 +348,7 @@ object MesinGecko : MesinWeb {
 
         /** Link pembuka aplikasi lain (intent:, market:) diabaikan; itu cara iklan melompat keluar. */
         override fun onLoadRequest(s: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
-            if (Regex("(?i)(https?|about|blob|data|javascript|moz-extension|view-source):.*", RegexOption.DOT_MATCHES_ALL).matches(r.uri)) GeckoResult.allow() else GeckoResult.deny()
+            if (Regex("(?i)(https?|about|blob|data|javascript|moz-extension|view-source):.*", RegexOption.DOT_MATCHES_ALL).matches(r.uri) && !KeadaanBrowser.cegat(tab, r.uri, r.isDirectNavigation)) GeckoResult.allow() else GeckoResult.deny()
 
         override fun onNewSession(s: GeckoSession, url: String): GeckoResult<GeckoSession> = GeckoResult.fromValue(sesiBaru(KeadaanBrowser.tabAnak(tab)))
 

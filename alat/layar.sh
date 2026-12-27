@@ -79,6 +79,15 @@ web 1007; potret 36-jendela 8; adb shell input keyevent BACK; sleep 3; potret 37
 web 1279; potret 37b-unduh-tab-baru 6; ketuk "Kirim ke Remoter"; potret 37c-terkirim 4
 grep -q "JOB BARU \['http://localhost:8088/unduhan/8'\] kuki True ua True rujukan http://localhost:8088/situs berkas True" catatan/server-tiruan.log || { echo "UNDUHAN DI TAB BARU TIDAK UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
 [ -n "$(letak "localhost:8088/situs")" ] || { echo "TIDAK KEMBALI KE HALAMAN ASAL"; exit 1; }
+# Link berbagi ditawarkan tanpa membuka halamannya; "Buka halamannya" tetap membukanya.
+web 1826; potret 37d-mega 5; [ -n "$(letak "Link Mega")" ] || { echo "LINK MEGA TIDAK DITAWARKAN"; exit 1; }
+ketuk "Kirim ke Remoter"; sleep 4
+grep -q "JOB BARU \['https://mega.nz/file/AbCdEfGh#k*'\] kuki False" catatan/server-tiruan.log || { echo "LINK MEGA TIDAK UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
+[ -n "$(letak "localhost:8088/situs")" ] || { echo "TAB MEGA IKUT TERBUKA"; exit 1; }
+web 1552; potret 37e-gofile 5; [ -n "$(letak "Link Gofile")" ] || { echo "LINK GOFILE TIDAK DITAWARKAN"; exit 1; }
+ketuk "Buka halamannya"; potret 37f-halaman-gofile 12
+[ -z "$(letak "Link Gofile")$(letak "localhost:8088/situs")" ] || { echo "HALAMAN GOFILE TIDAK TERBUKA"; exit 1; }
+for _ in 1 2 3 4; do [ -n "$(letak "localhost:8088/situs")" ] && break; adb shell input keyevent BACK; sleep 3; done; potret 37g-pulang
 adb shell input swipe 540 462 540 462 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
 ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 10; [ -n "$(letak "Setelan uBlock Origin")" ] || { echo "SETELAN UBLOCK TIDAK TERBUKA"; exit 1; }
 ketuk "Tutup browser"; sleep 2

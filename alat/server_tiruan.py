@@ -34,7 +34,7 @@ def sinkron(alamat):
 
 SITUS = """<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Situs uji</title>
 <style>body{font:18px sans-serif;margin:0;background:#20242c;color:#eee}a,select{display:block;margin:16px;padding:28px;border-radius:12px;background:#3b5bdb;color:#fff;text-align:center;font-size:20px;width:calc(100% - 88px)}select{width:calc(100% - 32px)}</style>
-<a href="/unduhan/7">Unduh file</a><select aria-label="Pilih mutu" onchange="p.textContent=confirm('Pakai mutu ini?')?'Mutu '+this.value:'Batal'"><option>1080p</option><option>720p</option></select><a href="/situs/baru" target="_blank">Buka jendela baru</a><a href="/unduhan/8" target="_blank">Unduh di tab baru</a>
+<a href="/unduhan/7">Unduh file</a><select aria-label="Pilih mutu" onchange="p.textContent=confirm('Pakai mutu ini?')?'Mutu '+this.value:'Batal'"><option>1080p</option><option>720p</option></select><a href="/situs/baru" target="_blank">Buka jendela baru</a><a href="/unduhan/8" target="_blank">Unduh di tab baru</a><a href="https://gofile.io/d/ujiTiruan">Buka Gofile</a><a href="https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk" target="_blank">Buka Mega</a>
 <p id="p" style="margin:16px"></p><script src="https://a.exoclick.com/ads.js" onload="p.textContent='IKLAN TERMUAT'" onerror="p.textContent='Iklan diblokir'"></script></html>""".encode()
 
 

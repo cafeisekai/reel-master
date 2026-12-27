@@ -301,7 +301,8 @@ private fun Langkah(ikon: Int, judul: String, teks: String) = Row(verticalAlignm
 @Composable
 private fun LembarTangkapan(t: Tangkapan) {
     val k = KeadaanBrowser
-    Lembar(if (t.berkas) "File siap diunduh" else "Kirim link ke Remoter", { if (!k.mengirim) k.tangkapan = null }) {
+    val layanan = t.layanan
+    Lembar(if (t.berkas) "File siap diunduh" else if (layanan != null) "Link $layanan" else "Kirim link ke Remoter", { if (!k.mengirim) k.tangkapan = null }) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val ada = t.kuki.isNotEmpty()
             SusunanKartu {
@@ -314,11 +315,16 @@ private fun LembarTangkapan(t: Tangkapan) {
                     keterangan = "Perlu untuk situs yang butuh masuk akun. Dipakai VPS-mu untuk link ini saja, lalu dihapus setelah diunduh.",
                 ) { k.sertakanKuki = it }
             }
+            if (layanan != null) Keterangan(
+                "VPS mengunduh sendiri dari $layanan." +
+                    if (perluAkun(layanan)) " $layanan butuh cookie akunmu di Config sumber." else "",
+            )
             k.galatKirim?.let { Keterangan(it, salah = true) }
             TombolKunci(k.galatKirim)
             Button({ k.kirim(listOf(t)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text(if (k.mengirim) "Mengirim…" else "Kirim ke Remoter") }
             OutlinedButton({ k.kumpulkan(t) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text("Kumpulkan dulu") }
             Keterangan("Kumpulkan beberapa link kalau ingin semuanya jadi satu job.")
+            if (layanan != null && k.aktif?.halaman != t.link) TextButton({ k.bukaHalaman(t) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text("Buka halamannya") }
         }
     }
 }

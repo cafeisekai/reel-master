@@ -45,6 +45,8 @@ class TabWeb(val id: Int, url: String = "") {
     var halaman = ""
     /** Dibuka situs dan belum jelas isinya halaman atau file, jadi belum diperlihatkan. */
     var menunggu = false
+    /** Layanan berbagi yang halamannya memang mau dibuka di tab ini, jadi tidak ditawarkan ke Remoter lagi. */
+    var dibuka: String? = null
 
     val nama get() = judul.ifBlank { url.ifBlank { "Tab baru" } }
 }
@@ -79,6 +81,9 @@ data class Tangkapan(
     val link: String, val nama: String, val ukuran: Long = 0, val berkas: Boolean = false,
     val kuki: String = "", val ua: String = "", val rujukan: String = "",
 ) {
+    /** Mega, Gofile, dan sejenisnya: mesin mengunduh sendiri dari alamat halamannya. */
+    val layanan get() = if (berkas) null else layananBerbagi(link)
+
     /** Isian `akses` di POST /api/jobs, atau null bila tidak ada yang perlu dibawa. */
     fun akses(sertakanKuki: Boolean): JSONObject? {
         val o = JSONObject()
@@ -222,6 +227,7 @@ object KeadaanBrowser {
         t.url = url
         t.halaman = url
         t.galat = null
+        if (layananBerbagi(url) != t.dibuka) t.dibuka = null
         perlihatkan(t)
         ingatTab()
     }
@@ -274,8 +280,31 @@ object KeadaanBrowser {
 
     // ---------- menangkap dan mengirim link ----------
 
+    /**
+     * Dipanggil sebelum [tab] membuka [url]. True = jangan dibuka: itu link berbagi yang dikenal mesin, jadi ditawarkan ke Remoter.
+     * Yang diketik sendiri, dipilih lewat "Buka halamannya", dan perpindahan di dalam layanan yang sama tetap dibuka.
+     */
+    fun cegat(tab: TabWeb, url: String, langsung: Boolean): Boolean {
+        val nama = layananBerbagi(url) ?: return false
+        val asal = tab.halaman.ifEmpty { tab.induk?.halaman.orEmpty() }
+        if (langsung || tab.dibuka == nama || layananBerbagi(asal) == nama || (asal.isNotEmpty() && situs(asal) == situs(url))) {
+            tab.dibuka = nama
+            return false
+        }
+        tab.progres = 100
+        tangkap(url, url.substringAfter("://"), 0, false, tab, dicegat = true)
+        return true
+    }
+
+    /** Halaman layanan dibuka di tab sendiri; Kembali menutupnya dan pulang ke halaman asal. */
+    fun bukaHalaman(t: Tangkapan) {
+        val asal = aktif
+        tangkapan = null
+        tabBaru(t.link, anak = true).induk = asal
+    }
+
     /** Browser mendapat file: tawarkan ke Remoter. File yang hanya ada di dalam halaman tidak punya alamat untuk VPS. */
-    fun tangkap(link: String, nama: String, ukuran: Long, berkas: Boolean, tab: TabWeb?) {
+    fun tangkap(link: String, nama: String, ukuran: Long, berkas: Boolean, tab: TabWeb?, dicegat: Boolean = false) {
         val induk = tab?.induk?.takeIf { it in tabs }
         val tanpaHalaman = tab != null && tab.halaman.isEmpty()
         val asal = when {
@@ -286,14 +315,20 @@ object KeadaanBrowser {
         }
         val rujukan = asal.takeIf { it.startsWith("http") && it != link }.orEmpty()
         // Tab yang ternyata cuma berisi file ditutup; tab lain kembali menunjukkan halaman yang memang tampil.
-        val tutupTab = berkas && tanpaHalaman && induk != null
-        if (berkas && tab != null && !tutupTab) tab.url = tab.halaman
+        val tutupTab = (berkas || dicegat) && tanpaHalaman && induk != null
+        if ((berkas || dicegat) && tab != null && !tutupTab) tab.url = tab.halaman
         Reel.lingkup.launch(Dispatchers.Main) {
             if (tutupTab) tutup(tab)
-            if (!link.startsWith("http")) return@launch beriTahu("File ini dibuat di dalam halaman, jadi tidak punya link untuk VPS")
             galatKirim = null
             sertakanKuki = true
-            val t = Tangkapan(link, nama, ukuran, berkas, mesin.kuki(link), (if (tutupTab) induk else tab)?.let { mesin.ua(it) }.orEmpty(), rujukan)
+            if (!link.startsWith("http")) {
+                // Mega merakit filenya di dalam halaman, tetapi mesin bisa mengunduh dari alamat halamannya.
+                if (layananBerbagi(asal) != null) tangkapan = Tangkapan(asal, nama)
+                else beriTahu("File ini dibuat di dalam halaman, jadi tidak punya link untuk VPS")
+                return@launch
+            }
+            // Mesin membuka layanan ini dengan caranya sendiri, jadi cookie browser tidak perlu ikut.
+            val t = if (!berkas && layananBerbagi(link) != null) Tangkapan(link, nama) else Tangkapan(link, nama, ukuran, berkas, mesin.kuki(link), (if (tutupTab) induk else tab)?.let { mesin.ua(it) }.orEmpty(), rujukan)
             tangkapan = t
         }
     }

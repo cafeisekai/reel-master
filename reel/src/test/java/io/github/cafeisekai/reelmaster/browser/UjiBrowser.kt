@@ -56,6 +56,20 @@ class UjiAturanBrowser {
         assertEquals("https://www.google.com/search?q=javascript%3Aalert%281%29", alamatDari("javascript:alert(1)"))
         assertEquals("", alamatDari("  "))
     }
+
+    @Test
+    fun link_berbagi_yang_dikenal_mesin() {
+        val k = "k".repeat(43)
+        for ((url, nama) in listOf(
+            "https://mega.nz/file/AbCdEfGh#$k" to "Mega", "https://mega.nz/folder/AbCdEfGh#${"k".repeat(22)}" to "Mega", "https://mega.nz/#!AbCdEfGh!$k" to "Mega",
+            "https://mega.nz/file/AbCdEfGh" to null, "https://mega.nz/file/AbCdEfGh#kurang" to null, "https://mega.nz/login" to null,
+            "https://www.terabox.com/sharing/link?surl=AbC-dEf123" to "Terabox", "https://1024terabox.com/s/1AbC-dEf123" to "Terabox",
+            "https://dm.1024terabox.com/indonesian/sharing/link?surl=AbC123xyz&clearCache=1" to "Terabox", "https://www.terabox.com/main?category=all" to null,
+            "https://gofile.io/d/AbC123" to "Gofile", "https://gofile.io/home" to null, "https://bunkr.cr/a/AbC123" to "Bunkr", "https://turbo.cr/a/AbC123" to "Turbo",
+            "https://filester.si/d/AbC123" to "Filester", "https://pixeldrain.com/u/AbC123" to "Pixeldrain", "https://www.mediafire.com/file/abcdefgh12345/a.zip/file" to "MediaFire",
+            "https://drive.uc.cn/s/abc123" to "UC", "https://contoh.com/?u=https://gofile.io/d/AbC123" to null, "https://gofile.io.jahat.test/d/AbC123" to null,
+        )) assertEquals(url, nama, layananBerbagi(url))
+    }
 }
 
 @Config(qualifiers = "w360dp-h780dp-xhdpi")
@@ -205,6 +219,59 @@ class UjiBrowser : ServerUji() {
         assertEquals(asal, KeadaanBrowser.aktif)
         KeadaanBrowser.perlihatkan(lambat)
         assertEquals(lambat, KeadaanBrowser.aktif)
+    }
+
+    @Test
+    fun link_layanan_langsung_ditawarkan() {
+        pakaiKunci()
+        jawab = { m -> if (m.jalur == "/api/jobs") balas("""{"id":33,"akses":false}""") else null }
+        KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
+        pasang { LayarRemoter() }
+        ada("Cara mengambil file")
+        KeadaanBrowser.buka("rahasia.test/daftar")
+        val asal = KeadaanBrowser.aktif!!
+        val link = "https://www.terabox.com/sharing/link?surl=AbC123"
+        assertEquals("link biasa tetap dibuka", false, KeadaanBrowser.cegat(asal, "https://rahasia.test/lain", false))
+        assertTrue(KeadaanBrowser.cegat(asal, link, false))
+        ada("Link Terabox")
+        ada("butuh cookie akunmu di Config sumber")
+        potretSemua("browser-layanan")
+
+        // Buka halamannya: tab sendiri, pengalihan di dalam layanan itu tidak ditawarkan lagi, Kembali pulang ke halaman asal.
+        layar.onNodeWithText("Buka halamannya").performClick()
+        ada("Isi $link")
+        val anak = KeadaanBrowser.aktif!!
+        assertEquals(null, KeadaanBrowser.tangkapan)
+        assertEquals(false, KeadaanBrowser.cegat(anak, link, true))
+        assertEquals(false, KeadaanBrowser.cegat(anak, "https://www.1024terabox.com/s/1AbC123", false))
+        assertTrue("layanan lain tetap ditawarkan", KeadaanBrowser.cegat(anak, "https://gofile.io/d/AbC123", false))
+        ada("Link Gofile")
+        KeadaanBrowser.tangkapan = null
+        assertTrue(KeadaanBrowser.mundur())
+        assertEquals(asal, KeadaanBrowser.aktif)
+        assertTrue("setelah kembali, ditawarkan lagi", KeadaanBrowser.cegat(asal, link, false))
+        ada("Link Terabox")
+
+        // Terkirim persis seperti ditempel di Remoter, walau situsnya punya cookie.
+        layar.onNodeWithText("Kirim ke Remoter").performClick()
+        ada("Job #33 masuk antrean.")
+        val b = JSONObject(masuk.single { it.metode == "POST" }.badan)
+        assertEquals(link, b.getJSONArray("links").getString(0))
+        assertEquals(false, b.has("akses"))
+
+        // Tab kosong yang dibuka situs untuk link itu ikut ditutup.
+        val kosong = KeadaanBrowser.tabAnak(asal)
+        assertTrue(KeadaanBrowser.cegat(kosong, link, false))
+        ada("Link Terabox")
+        assertEquals(listOf(asal), KeadaanBrowser.tabs.toList())
+        KeadaanBrowser.tangkapan = null
+
+        // Mega merakit filenya di halaman: yang ditawarkan alamat halamannya.
+        val mega = "https://mega.nz/file/AbCdEfGh#" + "k".repeat(43)
+        KeadaanBrowser.buka(mega)
+        KeadaanBrowser.tangkap("blob:https://mega.nz/1", "a.mp4", 0, true, asal)
+        ada("Link Mega")
+        assertEquals(mega, KeadaanBrowser.tangkapan!!.link)
     }
 
     @Test
