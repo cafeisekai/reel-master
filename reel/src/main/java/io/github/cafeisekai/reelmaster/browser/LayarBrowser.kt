@@ -192,7 +192,8 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
     var mengetik by remember(tab) { mutableStateOf(false) }
     var isi by remember(tab) { mutableStateOf(TextFieldValue()) }
     val gaya = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface)
-    val tampil = tab.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+    val ekstensi = tab.url.startsWith("moz-extension://")
+    val tampil = if (ekstensi) "Setelan uBlock Origin" else tab.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
     BasicTextField(
         if (mengetik) isi else TextFieldValue(tampil), { isi = it },
         modifier.semantics { contentDescription = "Alamat" }.onFocusChanged {
@@ -211,7 +212,8 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
                 Modifier.heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (!mengetik && tab.url.isNotEmpty()) Ikon(
+                if (ekstensi && !mengetik) Ikon(R.drawable.lucide_shield, null, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (!mengetik && tab.url.isNotEmpty()) Ikon(
                     if (tab.aman) R.drawable.lucide_lock else R.drawable.lucide_lock_open, if (tab.aman) "Sambungan aman" else "Sambungan tidak aman", Modifier.size(16.dp),
                     if (tab.aman) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 )

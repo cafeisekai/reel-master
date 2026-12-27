@@ -74,10 +74,10 @@ grep "UNDUHAN" catatan/server-tiruan.log || echo "UNDUHAN BELUM BERHENTI"
 [ -n "$(letak "uBlock Origin aktif")" ] || { echo "UBLOCK TIDAK AKTIF"; exit 1; }
 [ -n "$(letak "Iklan diblokir")" ] || { echo "IKLAN TIDAK DIBLOKIR"; exit 1; }
 ketuk "uBlock Origin aktif"; potret 34-ublock 8; [ -n "$(letak "uBlock Origin")" ] || { echo "JENDELA UBLOCK TIDAK TERBUKA"; exit 1; }; adb shell input keyevent BACK; sleep 2
-web 733; potret 35-pilihan 3; ketuk "720p"; sleep 2; potret 35b-dipilih 2
+web 733; potret 35-pilihan 3; ketuk "720p"; sleep 2; potret 35b-dipilih 2; ketuk "Oke"; potret 35c-dijawab 3; [ -n "$(letak "Mutu 720p")" ] || { echo "JAWABAN TIDAK SAMPAI KE HALAMAN"; exit 1; }
 web 1007; potret 36-jendela 8; adb shell input keyevent BACK; sleep 3; potret 37-kembali
 adb shell input swipe 540 462 540 462 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
-ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 8
+ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 10; [ -n "$(letak "Setelan uBlock Origin")" ] || { echo "SETELAN UBLOCK TIDAK TERBUKA"; exit 1; }
 ketuk "Tutup browser"; sleep 2
 ketuk "Termux"; potret 04-termux
 ketuk "VPS"; potret 05-vps 7

@@ -159,10 +159,9 @@ object MesinGecko : MesinWeb {
     }
 
     override fun setelanPerisai() {
-        ublock?.metaData?.optionsPageUrl?.let {
-            val t = KeadaanBrowser.tabBaru(anak = true)
-            buka(t, it)
-        }
+        // optionsPageUrl masih kosong selama ekstensinya belum selesai dimulai.
+        val m = ublock?.metaData ?: return KeadaanBrowser.beriTahu("uBlock Origin belum siap, coba sebentar lagi")
+        buka(KeadaanBrowser.tabBaru(anak = true), m.optionsPageUrl ?: (m.baseUrl + "dashboard.html"))
     }
 
     // ---------- tab ----------
@@ -375,9 +374,11 @@ object MesinGecko : MesinWeb {
         private fun tanya(p: PromptDelegate.BasePrompt, buat: (jawab: (PromptResponse) -> Unit) -> Pertanyaan): GeckoResult<PromptResponse> {
             val hasil = GeckoResult<PromptResponse>()
             lateinit var q: Pertanyaan
+            var dijawab = false // bukan p.isComplete: itu sudah true sejak jawabannya dibuat
             q = buat { r ->
                 KeadaanBrowser.tanya.remove(q)
-                if (!p.isComplete) hasil.complete(r)
+                if (!dijawab) hasil.complete(r)
+                dijawab = true
             }
             p.setDelegate(object : PromptDelegate.PromptInstanceDelegate {
                 override fun onPromptDismiss(p: PromptDelegate.BasePrompt) { KeadaanBrowser.tanya.remove(q) }
