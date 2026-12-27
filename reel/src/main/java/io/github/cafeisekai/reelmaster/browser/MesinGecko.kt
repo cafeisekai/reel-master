@@ -153,15 +153,23 @@ object MesinGecko : MesinWeb {
         // Kalau Firefox tidak menjawab, buka halaman jendelanya langsung.
         Reel.lingkup.launch(Dispatchers.Main) {
             delay(1200)
-            val alamat = ublock?.metaData?.baseUrl ?: return@launch
-            if (!KeadaanBrowser.perisai && KeadaanBrowser.aktif === tab) bukaJendela().accept { it?.loadUri(alamat + "popup-fenix.html") }
+            if (KeadaanBrowser.perisai || KeadaanBrowser.aktif !== tab) return@launch
+            val alamat = alamatUblock() ?: return@launch
+            bukaJendela().accept { it?.loadUri(alamat + "popup-fenix.html") }
         }
     }
 
+    /** Ditanyakan ulang setiap kali: alamat yang dicatat saat aplikasi dibuka masih kosong karena ekstensinya belum selesai dimulai. */
+    private suspend fun alamatUblock(): String? =
+        mesin().webExtensionController.list().tunggu().orEmpty().firstOrNull { it.id == UBLOCK }?.metaData?.baseUrl?.takeIf { it.isNotEmpty() }
+
     override fun setelanPerisai() {
-        // optionsPageUrl masih kosong selama ekstensinya belum selesai dimulai.
-        val m = ublock?.metaData ?: return KeadaanBrowser.beriTahu("uBlock Origin belum siap, coba sebentar lagi")
-        buka(KeadaanBrowser.tabBaru(anak = true), m.optionsPageUrl ?: (m.baseUrl + "dashboard.html"))
+        Reel.lingkup.launch(Dispatchers.Main) {
+            val alamat = alamatUblock() ?: return@launch KeadaanBrowser.beriTahu("uBlock Origin belum siap, coba sebentar lagi")
+            val t = KeadaanBrowser.tabBaru(anak = true)
+            t.url = alamat + "dashboard.html"
+            buka(t, t.url)
+        }
     }
 
     // ---------- tab ----------
