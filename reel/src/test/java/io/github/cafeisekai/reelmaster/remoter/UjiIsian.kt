@@ -313,6 +313,50 @@ class UjiFormulir : ServerUji() {
     }
 
     @Test
+    fun file_kembar_dibuang_dikirim_dan_diingat() = runBlocking {
+        pakaiKunci()
+        var buang = true
+        fun isi() = (1..4).joinToString(",") { """{"path":"$it.mkv","kind":"video","kelompok":"video","subs":[],"ukuran":1048576,"durasi":60${if (it < 4) ",\"kembar\":1" else ""}}""" }
+        jawab = { m ->
+            when {
+                m.jalur.endsWith("/form") -> balas("""{"batch":"awal","playlist":true,"pisah":true,"urutan":true,"buang":$buang,"kecepatan":{"pilihan":[8,10],"preset":{"2D":8},"detik":{"2D":{"8":4000,"10":0}},"terukur":{},"saran_di_atas":10800},"files":[${isi()}]}""")
+                m.jalur.endsWith("/names") -> balas("""{"files":[{"path":"3.mkv","name":"3.mp4"},{"path":"4.mkv","name":"4.mp4"}],"clash":[]}""")
+                else -> null
+            }
+        }
+        val f = KeadaanFormulir(5)
+        f.muat()
+        assertEquals("1.0 MB · 1:00 · Kembar 1", f.berkas!![0].ringkas.replace(',', '.'))
+        assertEquals("1.0 MB · 1:00", f.berkas!![3].ringkas.replace(',', '.'))
+        assertEquals(false, f.badan().has("buang"))
+        assertEquals(1, f.masihKembar.size)
+        f.ubah { f.urutan = listOf("3.mkv", "1.mkv", "2.mkv", "4.mkv") }
+        f.sisakanSatu()
+        assertEquals("yang teratas di daftar tetap ada", setOf("1.mkv", "2.mkv"), f.buang)
+        assertTrue(f.masihKembar.isEmpty())
+        assertEquals(2000L, f.kecepatanIkut!!.detik["2D"]!![8])
+        assertEquals("sudah AV1 tetap 0", 0L, f.kecepatanIkut!!.detik["2D"]!![10])
+        assertEquals("""["1.mkv","2.mkv"]""", f.badan().getJSONArray("buang").toString())
+        assertEquals("urutan tetap memuat semua file", 4, f.badan().getJSONArray("urutan").length())
+        f.muatNama()
+        assertTrue("\"buang\"" in masuk.last { it.jalur.endsWith("/names") }.badan)
+        assertEquals(listOf("3.mkv", "4.mkv"), f.barisNama().values.flatten().map { it.path })
+
+        val lagi = KeadaanFormulir(5)
+        lagi.muat()
+        assertEquals(setOf("1.mkv", "2.mkv"), lagi.buang)
+        lagi.ubah { lagi.buang = setOf("1.mkv", "2.mkv", "3.mkv", "4.mkv") }
+        assertEquals("Sisakan minimal satu file untuk diolah", lagi.kurang())
+        lagi.ubah { lagi.buang = setOf("1.mkv", "2.mkv", "3.mkv") }
+        assertEquals("tinggal satu file", false, lagi.bisaPlaylist)
+        buang = false
+        val mesinLama = KeadaanFormulir(5)
+        mesinLama.muat()
+        assertEquals(emptySet<String>(), mesinLama.buang)
+        SimpananIsian.hapus(5)
+    }
+
+    @Test
     fun urutan_dipindah_dikirim_dan_diingat() = runBlocking {
         assertEquals(listOf("c", "a", "b"), pindahkan(listOf("a", "b", "c"), "c", "a"))
         assertEquals(listOf("b", "c", "a"), pindahkan(listOf("a", "b", "c"), "a", "c"))
