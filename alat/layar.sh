@@ -124,6 +124,7 @@ grep -q "URUTAN m2,m8" catatan/server-tiruan.log && { echo "URUTAN TIDAK BERUBAH
 tahan "Koleksi 3D"; ketuk "Hutan Lumut.Part-01.jpg"; potret 10o-dipilih 2; ketuk "Potong"; sleep 2; ketuk "Koleksi 2D"; potret 10p-tempel 3; ketuk "Tempel"; potret 10q-ditempel 4
 [ "$(grep -c "^PINDAH" catatan/server-tiruan.log)" = 2 ] || { echo "TEMPEL TIDAK UTUH"; grep "PINDAH" catatan/server-tiruan.log || true; exit 1; }
 adb shell input keyevent BACK; sleep 2
+ketuk "Rincian Storage"; potret 10r-rincian 6; [ -n "$(letak "Akun 1 · ••••k3Pq")" ] || { echo "RINCIAN AKUN TIDAK TAMPIL"; exit 1; }; adb shell input swipe 540 1700 540 500 400; sleep 2; ketuk "Folder"; potret 10s-rincian-folder 2; adb shell input keyevent BACK; sleep 2
 ketuk "Menu"; sleep 2; ketuk "Kreator Manager"; potret 10-kreator 4; ketuk "Studio Langit"; potret 10a2-ubah-kreator 4; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2
 ketuk "Menu"; sleep 2; ketuk "Pemeran Manager"; potret 10f-pemeran 4; ketuk "Rara"; potret 10g-ubah-pemeran 4
 ketuk "Foto utama"; potret 10h-foto-asli 4; ketuk "Tutup foto"; sleep 2

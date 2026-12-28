@@ -69,6 +69,15 @@ Mesin lama membalas 404 untuk alamat baru: aplikasi menampilkan "Mesin VPS perlu
 ```
 Byte dan byte per detik. `riwayat` satu titik per menit, paling banyak 360 (6 jam), urut lama ke baru. `cakupan` = detik yang tercakup rata-rata (kurang dari 21600 sesaat setelah layanan mulai); `rata6jam` boleh null.
 
+### `GET /api/rincian`, `POST /api/rincian`
+```json
+{"berjalan":false,"selesai":34,"total":34,"galat":null,"waktu":1798420000,
+ "akun":[{"id":"a1b2c3d4e5","last4":"k3Pq","urutan":1,"item":8,"video":{"n":19,"byte":1},"gambar":{"n":0,"byte":0},"poster":{"n":0,"byte":0},
+          "thumbnail":{"n":0,"byte":0},"lepas":{"n":0,"byte":0},"sementara":{"n":0,"byte":0},"sistem":{"n":0,"byte":0}}],
+ "gagal":["item yang belum terbaca"],"lepas":[{"item":"...","file":"012.mp4","byte":1}]}
+```
+GET memberi hasil terakhir dan mulai menghitung sendiri bila belum ada atau lebih tua dari 6 jam; POST selalu menghitung ulang. Selama `berjalan`, tanya lagi tiap 1-2 detik. `waktu` null = belum pernah dihitung, `akun` kosong. `id`, `last4`, `urutan` null = akun yang kuncinya tidak ada di VPS. `lepas` = file kiriman yang tidak ada di katalog (paling banyak 200, terbesar dulu); `sementara` = potongan upload milik Archive; `sistem` = metadata Archive.
+
 ### `GET /api/ruang`, `POST /api/ruang/bersihkan`
 ```json
 {"jatah":25000000000,"terpakai":0,"sisa_disk":0,
@@ -166,6 +175,7 @@ Job di `/api/jobs` dan `/api/ws` mendapat isian tambahan `"opsi":{"alat":"otomat
 ## Catatan dari server yang sudah jadi
 - Tahap `upload`: `note` berbentuk `upload 1/1: 001.mp4  71%  667/946 MB  1.3 MB/s  sisa 4 menit` untuk file besar (dikirim per potongan). Saat antrean IA penuh, `note` diakhiri `(terkirim 34%)` bila sebagian sudah masuk. File kecil tetap tanpa persen.
 - Job dari HP punya `src` = `["unggah:<id>"]`; tampilkan sebagai "Kiriman dari HP". Bila folder kerjanya dibersihkan, berkasnya hilang permanen dan job itu harus dikirim ulang dari HP.
+- `POST /api/jobs/{id}/frame` memuat `"open_fonts":[{"nama":"Arial","font":"Arimo"}]`: font subtitle yang tidak ada di MKV dan diambil dari Google Fonts. `missing_fonts` = yang akhirnya diganti Noto Sans.
 - `/api/ruang`: `job` null untuk folder tanpa job atau kiriman yang belum selesai.
 - OneDrive punya isian tambahan `drive_id` dan `drive_type` (tidak wajib).
 - Bawaan yt-dlp: `tinggi_maks` null, `format` `terbaik`, `potongan` 1.
