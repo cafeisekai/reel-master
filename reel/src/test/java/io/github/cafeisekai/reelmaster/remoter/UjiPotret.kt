@@ -244,6 +244,35 @@ class UjiPotret : ServerUji() {
     }
 
     @Test
+    fun formulir_buang_kembar() {
+        pakaiKunci()
+        val isi = (1..6).joinToString(",") { """{"path":"Koleksi/pantai $it.mp4","kind":"video","kelompok":"video","subs":[],"ukuran":${if (it < 4) 734003200 else 210000000 + it},"durasi":${if (it < 4) 1325 else 300 + it}${if (it < 4) ",\"kembar\":1" else ""}}""" }
+        jawab = { m ->
+            when {
+                m.jalur == "/api/jobs/14/form" -> balas("""{"batch":"koleksi-pantai","playlist":true,"pisah":true,"urutan":true,"buang":true,"files":[$isi]}""")
+                m.jalur == "/api/batch/koleksi-pantai" -> balas("""{"ok":true,"error":null}""")
+                m.jalur == "/api/jobs/14/names" -> balas("""{"files":[],"clash":[]}""")
+                m.jalur == "/v1/sync" -> balas("""{"items":[],"next":{"rev":1,"id":""},"more":false}""")
+                else -> null
+            }
+        }
+        jobsWs = JSONArray().put(jobJson(14, "formulir", "menunggu"))
+        Reel.kemudi.bukaJob(14)
+        pasang { LayarRemoter() }
+        ada("6 file diolah")
+        ada("3 file isinya sama.")
+        potret("remoter-buang-atas")
+        layar.onNodeWithText("Sisakan satu saja").performClick()
+        ada("4 dari 6 file diolah")
+        layar.onNodeWithText("4 dari 6 file diolah").performClick()
+        ada("File yang diolah")
+        layar.onNodeWithText("Koleksi/pantai 5.mp4").performClick()
+        assertEquals(setOf("Koleksi/pantai 2.mp4", "Koleksi/pantai 3.mp4", "Koleksi/pantai 5.mp4"), KeadaanRemoter.formulir!!.buang)
+        potret("remoter-buang-pilih")
+        SimpananIsian.hapus(14)
+    }
+
+    @Test
     fun formulir_awal() {
         pakaiKunci()
         jawab = { m ->

@@ -39,7 +39,9 @@ class KeadaanYtdlp(lingkup: CoroutineScope) {
     var memperbarui by mutableStateOf(false)
         private set
 
-    val berubah get() = info.data.let { it != null && (it.tinggiMaks != tinggi || it.format != format || it.potongan != potongan) }
+    val berubah get() = bedaDari(info.data)
+
+    private fun bedaDari(y: Ytdlp?) = y != null && (y.tinggiMaks != tinggi || y.format != format || y.potongan != potongan)
 
     private fun salinDraf(y: Ytdlp) {
         tinggi = y.tinggiMaks
@@ -48,9 +50,9 @@ class KeadaanYtdlp(lingkup: CoroutineScope) {
     }
 
     fun muat() {
-        // Draf yang sedang diubah tidak ditimpa saat memuat ulang.
-        val tahanDraf = berubah
-        info.jalankan({ if (!tahanDraf) salinDraf(it) }) { Ytdlp.dari(Reel.jaringan.vps("/api/ytdlp")) }
+        // Draf yang sudah diubah tidak ditimpa, termasuk yang diubah selagi jawabannya ditunggu.
+        val lama = info.data
+        info.jalankan({ if (!bedaDari(lama)) salinDraf(it) }) { Ytdlp.dari(Reel.jaringan.vps("/api/ytdlp")) }
     }
 
     fun simpan() {

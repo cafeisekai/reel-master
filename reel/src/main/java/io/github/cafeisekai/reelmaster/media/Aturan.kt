@@ -86,6 +86,18 @@ fun daftarPlaylist(db: Db): Map<String, Playlist> =
         Playlist(id, judulPlaylist(urut), urut)
     }
 
+const val SUDAH_DI_SINI = "Sudah ada di sini"
+
+/** Alasan [p] tidak bisa ditempel di folder [ke] ("" = paling atas), atau null bila bisa. */
+fun periksaTempel(db: Db, p: Guntingan, ke: String): String? {
+    val dalam = jalurFolder(db, ke).mapTo(HashSet()) { it.id }
+    p.folder.firstOrNull { it in dalam }?.let { return "Folder \"${db.folder[it]?.nama}\" tidak bisa ditempel di dalam dirinya sendiri" }
+    val pindah = p.folder.mapNotNull { db.folder[it] }.filter { it.induk != ke }
+    if (pindah.isEmpty() && p.media.all { db.media[it]?.folder == ke }) return SUDAH_DI_SINI
+    val nama = db.folder.values.filter { it.induk == ke }.mapTo(HashSet()) { kunciNama(it.nama) }
+    return pindah.firstOrNull { !nama.add(kunciNama(it.nama)) }?.let { "Di sini sudah ada folder \"${it.nama}\"" }
+}
+
 fun teksPart(m: Media, playlist: Map<String, Playlist>): String? =
     if (m.dalamPlaylist) playlist[m.seri]?.let { "${it.judul} · part ${m.part}" } else null
 
@@ -97,6 +109,9 @@ val JENIS_LABEL = listOf("country" to "Negara", "character" to "Pemeran", "actor
 enum class Keadaan { SEMUA, SEBAGIAN, TIDAK }
 
 fun kunciLabel(jenis: String, nama: String) = "$jenis:${kunciNama(nama)}"
+
+/** Pilihan label menyempit mengikuti ketikan: "Alp" menyisakan Alpha, "Alpaca" tidak menyisakan apa pun. */
+fun cocokLabel(nama: String, ketikan: String) = kunciNama(ketikan) in kunciNama(nama)
 
 data class BarisLabel(val jenis: String, val nama: String, val awal: Keadaan) {
     val kunci get() = kunciLabel(jenis, nama)

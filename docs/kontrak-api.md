@@ -19,8 +19,10 @@ Isian tiap media seperti sebelumnya, ditambah dua yang opsional:
 |---|---|
 | `{"action":"add","series_id":"...","ids":["m1"]}` (maks 1000) | `{"added":1,"series_id":"...","title":"Judul","items":[{"id":"m1","name":"Judul.004.jpg","part_no":4}]}` |
 | `{"action":"remove","ids":["m1"]}` (maks 1000) | `{"removed":1}`; media di luar playlist dibiarkan dan tidak dihitung |
+| `{"action":"order","series_id":"...","ids":["m2","m1"]}` (seluruh isi playlist, maks 1000) | `{"ordered":2,"series_id":"...","title":"Judul","items":[{"id":"m2","name":"Judul.001.jpg","part_no":1}]}`; `items` hanya yang berubah |
 
 - `add`: media diurutkan menurut nama, nomor lanjut dari part terbesar + 1. Judul, gaya (`.Part-01` atau `.001`), dan lebar nomor dibaca dari nama yang paling banyak dipakai part-nya. Media lama di playlist tidak berubah. Media dari playlist lain dipindahkan.
+- `order`: nomor part menjadi 1, 2, 3, dan seterusnya. Nama yang memakai pola playlist ikut bernomor baru, nama yang diganti sendiri tetap. Daftar yang tidak lengkap 409.
 - `"dry":true` pada `add` hanya menghitung: balasannya `{"dry":true,"series_id","title","items","conflicts":["nama bentrok"]}`.
 - Nama bentrok 409 `{"error":"Nama sudah digunakan","conflicts":[...]}`; sudah ada di playlist itu 400 `{"already":["id"]}`; playlist tidak ada 404.
 - `remove` mengosongkan `series_id` dan `part_no`; nama dan part lain tidak berubah.
@@ -122,6 +124,8 @@ Batas: `crf` 20–50, `mbr` 1000–12000, `kecepatan` 6–12, `tinggi` 480/720/1
 - `GET /api/jobs/{id}/form` memuat `"kecepatan"` bila ada video dan mesin mengenalnya: `{"pilihan":[8,10],"preset":{"2D":8,...},"detik":{"2D":{"8":14700,"10":10890},...},"terukur":{"2D":true,...},"saran_di_atas":10800}`. `detik` = perkiraan lama encode semua video.
 - `GET /api/jobs/{id}/form` memuat `"pisah":true` bila mesin bisa memisah foto dan video; tiap file membawa `"kelompok":"foto"|"video"` (`foto` = gambar diam; GIF dan WebP bergerak masuk `video`). `"catatan"` (opsional) = arsip di dalam arsip atau file sumber yang dilewati.
 - `POST /api/jobs/{id}/names` dan `/form` menerima `"pisah":true` dan `"base_foto"` (opsional; tanpa isian = `base` + " Foto", `""` = nama asli tanpa album). Berlaku hanya bila isinya campuran; bila satu jenis, `playlist` yang dipakai. Balasan `names` lalu memuat `kelompok` per file.
+- `"buang":true` di `GET /form` (mesin sejak 1.6.0) = mesin menerima `"buang":["path",...]` di `/names` dan `/form`: file itu tidak dinamai, tidak diolah, dan dihapus dari VPS begitu job lanjut. `urutan` tetap memuat semua path. Path yang tidak ada: 409; semua dibuang: 400. Diabaikan bersama `"awal":true`.
+  - Tiap file lalu juga membawa `"ukuran"` (byte), `"durasi"` (detik, hanya video), dan `"kembar":1` (nomor kelompok file yang isinya sama; tidak ada = tidak punya kembaran). File besar dibandingkan lewat ukuran dan 16 potongan isinya.
 - `"urutan":true` di `GET /form` = mesin menerima `"urutan":["path",...]` di `/names` dan `/form`: semua path menurut urutan buatan pemakai. Isinya tidak cocok dengan isi job: 409.
 - Dipisah: tiap kelompok berisi lebih dari satu file mendapat `series_id` sendiri dan `part_no` mulai dari 1. ID media tetap mengikuti urutan file di job.
 - Formulir lebih awal (mesin sejak 1.4.0): selama job di tahap `periksa`, `unduh`, atau `ekstrak`, `/api/jobs` dan `/api/ws` memuat `"formulir_awal":false|true` (belum/sudah diisi). Tidak ada = mesin lama atau di luar tahapnya.
@@ -154,6 +158,8 @@ Kiriman yang tidak selesai dalam 24 jam dihapus.
 
 ### `POST /api/jobs` (diperluas, isian baru semuanya opsional)
 `{"links":["..."],"batch":null,"alat":"otomatis","preset":null,"hardsub":null}` → `{"id":12}`.
+`akses` (opsional, mesin sejak 1.7.0): `{"<link>":{"kuki":"a=1; b=2","ua":"...","rujukan":"https://...","berkas":true}}` untuk link http di `links` yang sama. Hanya dipakai untuk link itu, tidak pernah dikirim balik, dan dihapus begitu job selesai mengunduh atau dibatalkan. `berkas` = di browser link ini berisi file; bila VPS mendapat halaman web, job gagal dengan penjelasan. Balasannya memuat `"akses":true`; tidak ada = mesin lama yang mengabaikan isian ini.
+
 `alat`: `otomatis`, `aria2`, `yt-dlp`, `rclone`. Link rclone berbentuk `remote:jalur/berkas`. `preset`: id preset, `null` = profil bawaan menurut dimensi di formulir. `hardsub`: `true`/`false` menimpa preset.
 Job di `/api/jobs` dan `/api/ws` mendapat isian tambahan `"opsi":{"alat":"otomatis","preset":"Nama preset atau null","hardsub":null}`.
 

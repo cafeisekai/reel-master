@@ -39,12 +39,14 @@ sealed interface Jendela {
     /** [hasil] null = pratinjau masih dihitung server. [dilewati] = media yang memang sudah di playlist itu. */
     data class TambahPlaylist(val ids: List<String>, val seri: String, val dilewati: Int, val hasil: PratinjauTambah? = null) : Jendela
     data class KeluarPlaylist(val ids: List<String>) : Jendela
-    data class Pindah(val ids: List<String>) : Jendela
+    /** Semua playlist, untuk memilih yang mau diurutkan. */
+    data object DaftarPlaylist : Jendela
+    /** Pohon folder untuk menempel yang dipotong. */
+    data object TempelKe : Jendela
     data class Hapus(val ids: List<String>) : Jendela
     data class Info(val id: String) : Jendela
     data class MenuFolder(val id: String) : Jendela
     data class NamaFolder(val id: String) : Jendela
-    data class PindahFolder(val id: String) : Jendela
     data class HapusFolder(val id: String) : Jendela
     data class NamaKreator(val id: Int) : Jendela
     data class PilihGabung(val id: Int) : Jendela
@@ -58,12 +60,20 @@ sealed interface Jendela {
 /** Jawaban `dry` dari /v1/playlist: (id, nama baru) urut nomor part. */
 data class PratinjauTambah(val baris: List<Pair<String, String>>, val bentrok: Set<String>)
 
+/** Media dan folder yang dipotong dan belum ditempel. */
+data class Guntingan(val media: List<String>, val folder: List<String>) {
+    val teks get() = listOfNotNull(
+        folder.size.takeIf { it > 0 }?.let { "$it folder" }, media.size.takeIf { it > 0 }?.let { "$it media" },
+    ).joinToString(" dan ")
+}
+
 sealed interface Tempat {
     data object Daftar : Tempat
     data object Kreator : Tempat
     data object Pemeran : Tempat
     /** Tag Manager: tag dan negara. */
     data object Tag : Tempat
+    data class UrutPlaylist(val seri: String) : Tempat
     data class UbahPemeran(val isian: IsianPemeran) : Tempat
     /** [kembali] = layar sebelum dan sesudah memotong. */
     data class Potong(val id: Int, val gambar: Bitmap, val kembali: Tempat = Kreator) : Tempat
@@ -93,6 +103,9 @@ class MediaVm : ViewModel() {
     var naik by mutableStateOf(true)
     var kisi by mutableStateOf(kisiSimpanan.nilai); private set
     var pilih by mutableStateOf(emptySet<String>())
+    var pilihFolder by mutableStateOf(emptySet<String>())
+    val memilih get() = pilih.isNotEmpty() || pilihFolder.isNotEmpty()
+    var potongan by mutableStateOf<Guntingan?>(null); private set
     var tonton by mutableStateOf<String?>(null)
 
     var tempat by mutableStateOf<Tempat>(Tempat.Daftar)
@@ -163,6 +176,8 @@ class MediaVm : ViewModel() {
         db = baru
         if (folder.isNotEmpty() && folder !in baru.folder) folder = ""
         pilih = pilih.filterTo(HashSet()) { it in baru.media }
+        pilihFolder = pilihFolder.filterTo(HashSet()) { it in baru.folder }
+        potongan = potongan?.let { p -> Guntingan(p.media.filter { it in baru.media }, p.folder.filter { it in baru.folder }) }?.takeIf { it.teks.isNotEmpty() }
         pilihKreator = pilihKreator.filterTo(HashSet()) { it in baru.label }
         if (saring.label.any { it !in baru.label }) saring = saring.copy(label = saring.label.filterTo(HashSet()) { it in baru.label })
     }
@@ -187,6 +202,10 @@ class MediaVm : ViewModel() {
     fun bukaFolder(id: String) {
         folder = id
         cari = ""
+    }
+
+    fun tekanPilihFolder(id: String) {
+        pilihFolder = if (id in pilihFolder) pilihFolder - id else pilihFolder + id
     }
 
     fun tekanPilih(id: String) {
@@ -234,6 +253,11 @@ class MediaVm : ViewModel() {
     private fun kirim(
         jalur: String, badan: List<JSONObject>, sukses: String, gagal: (Exception) -> Boolean = { false },
         lanjutan: Pair<String, () -> Unit>? = null, selesai: () -> Unit = {},
+    ) = kirimSemua(badan.map { jalur to it }, sukses, gagal, lanjutan, selesai)
+
+    private fun kirimSemua(
+        isi: List<Pair<String, JSONObject>>, sukses: String, gagal: (Exception) -> Boolean = { false },
+        lanjutan: Pair<String, () -> Unit>? = null, selesai: () -> Unit = {},
     ) {
         if (sibuk) return
         sibuk = true
@@ -241,7 +265,7 @@ class MediaVm : ViewModel() {
         viewModelScope.launch {
             var terkirim = 0
             try {
-                for (b in badan) {
+                for ((jalur, b) in isi) {
                     Reel.jaringan.worker(jalur, b)
                     terkirim++
                 }
@@ -265,17 +289,15 @@ class MediaVm : ViewModel() {
 
     private fun perBagian(ids: List<String>, buat: (JSONArray) -> JSONObject) = ids.chunked(MAKS_ID).map { buat(JSONArray(it)) }
 
-    private fun selesaiPilih() {
+    fun selesaiPilih() {
         pilih = emptySet()
+        pilihFolder = emptySet()
     }
 
     fun folderBaru(nama: String) = kirim("/v1/folders", listOf(badan("action" to "create", "name" to nama, "parent_id" to folder)), "Folder dibuat")
 
     fun gantiNamaFolder(id: String, nama: String) =
         kirim("/v1/folders", listOf(badan("action" to "update", "id" to id, "name" to nama)), "Nama folder diganti")
-
-    fun pindahFolder(id: String, ke: String) =
-        kirim("/v1/folders", listOf(badan("action" to "update", "id" to id, "parent_id" to ke)), "Folder dipindahkan")
 
     fun hapusFolder(id: String) = kirim("/v1/folders", listOf(badan("action" to "delete", "id" to id)), "Folder dihapus")
 
@@ -321,6 +343,12 @@ class MediaVm : ViewModel() {
         "${ids.size} media ditambahkan ke playlist", gagal = { serverLama(it, SERVER_LAMA_PLAYLIST) }, selesai = ::selesaiPilih,
     )
 
+    /** [ids] = seluruh isi playlist dalam urutan baru. */
+    fun urutkanPlaylist(seri: String, ids: List<String>) = kirim(
+        "/v1/playlist", listOf(badan("action" to "order", "series_id" to seri, "ids" to JSONArray(ids))), "Urutan playlist disimpan",
+        gagal = { serverLama(it, SERVER_LAMA_PLAYLIST) }, selesai = { tempat = Tempat.Daftar; selesaiPilih() },
+    )
+
     fun keluarkanPlaylist(ids: List<String>) = kirim(
         "/v1/playlist", perBagian(ids) { badan("action" to "remove", "ids" to it) }, "${ids.size} media dikeluarkan dari playlist",
         gagal = { serverLama(it, SERVER_LAMA_PLAYLIST) },
@@ -342,8 +370,32 @@ class MediaVm : ViewModel() {
         kirim("/v1/label", semua, "Label disimpan", selesai = ::selesaiPilih)
     }
 
-    fun pindah(ids: List<String>, ke: String) =
-        kirim("/v1/move", perBagian(ids) { badan("ids" to it, "folder_id" to ke) }, "${ids.size} media dipindahkan", selesai = ::selesaiPilih)
+    fun urutkan(seri: String) {
+        tutup()
+        tempat = Tempat.UrutPlaylist(seri)
+    }
+
+    // ---- Potong dan tempel ----
+
+    fun potong(media: Collection<String>, folder: Collection<String> = emptyList()) {
+        potongan = Guntingan(media.toList(), folder.toList())
+        selesaiPilih()
+        tonton = null
+        tutup()
+    }
+
+    fun batalPotong() {
+        potongan = null
+    }
+
+    /** Folder dulu, lalu medianya. Yang memang sudah di [ke] dilewati, jadi aman diulang bila terputus di tengah. */
+    fun tempel(ke: String) {
+        val p = potongan ?: return
+        if (periksaTempel(db, p, ke) != null) return
+        val folder = p.folder.filter { db.folder[it]?.induk != ke }.map { "/v1/folders" to badan("action" to "update", "id" to it, "parent_id" to ke) }
+        val media = perBagian(p.media.filter { db.media[it]?.folder != ke }) { badan("ids" to it, "folder_id" to ke) }.map { "/v1/move" to it }
+        kirimSemua(folder + media, "${p.teks} dipindahkan ke ${db.folder[ke]?.nama ?: "Media ReelOFF"}", selesai = ::batalPotong)
+    }
 
     fun hapus(ids: List<String>) =
         kirim("/v1/delete", perBagian(ids) { badan("ids" to it) }, "${ids.size} media dihapus", selesai = ::selesaiPilih)

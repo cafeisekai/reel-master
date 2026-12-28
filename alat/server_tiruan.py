@@ -32,6 +32,12 @@ def sinkron(alamat):
     return {"head": 2, "base": alamat + "/ia", "more": False, "next": {"rev": 2, "id": "m:m9"}, "items": it}
 
 
+SITUS = """<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Situs uji</title>
+<style>body{font:18px sans-serif;margin:0;background:#20242c;color:#eee}a,select{display:block;margin:16px;padding:28px;border-radius:12px;background:#3b5bdb;color:#fff;text-align:center;font-size:20px;width:calc(100% - 88px)}select{width:calc(100% - 32px)}</style>
+<a href="/unduhan/7">Unduh file</a><select aria-label="Pilih mutu" onchange="p.textContent=confirm('Pakai mutu ini?')?'Mutu '+this.value:'Batal'"><option>1080p</option><option>720p</option></select><a href="/situs/baru" target="_blank">Buka jendela baru</a><a href="/unduhan/8" target="_blank">Unduh di tab baru</a><a href="https://gofile.io/d/ujiTiruan">Buka Gofile</a><a href="https://mega.nz/file/AbCdEfGh#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk" target="_blank">Buka Mega</a>
+<p id="p" style="margin:16px"></p><script src="https://a.exoclick.com/ads.js" onload="p.textContent='IKLAN TERMUAT'" onerror="p.textContent='Iklan diblokir'"></script></html>""".encode()
+
+
 def job(i, stage, status, note, batch=None, files=(), **k):
     return {"id": i, "stage": stage, "status": status, "note": note, "batch": batch, "size": 734_003_200, "src": [f"https://contoh.com/berkas-{i}.mp4"],
             "timer": False, "files": [{"name": n, "state": s} for n, s in files], "opsi": {"alat": "otomatis", "preset": None, "hardsub": None}, **k}
@@ -80,7 +86,7 @@ VPS = {
     "/api/jobs/9/form": lambda: {"awal": True, "intip": {"status": "selesai", "lengkap": True, "catatan": [], "files": [{"path": p, "kind": k, "kelompok": "foto" if p.endswith("jpg") else "video", "ukuran": 240_000_000} for p, k in BERKAS]}, "batch": "senja-2026", "files": [], "playlist": True, "pisah": True, "urutan": True,
         "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {}, "terukur": {}, "saran_di_atas": 10800},
         "isian": {"batch": "senja-2026", "folder_id": "", "dim": "2D", "base": "Senja", "pisah": True, "playlist": True, "labels": [{"type": "tag", "name": "malam"}]}},
-    "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "pisah": True, "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {d: {"8": 14700, "10": 10890} for d in ("2D", "3D", "Real")}, "terukur": {"2D": True, "3D": False, "Real": True}, "saran_di_atas": 10800}, "urutan": True, "files": [{"path": p, "kind": k, "kelompok": "foto" if p.endswith("jpg") else "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"] if p == "video/01.mkv" else []} for p, k in BERKAS]},
+    "/api/jobs/8/form": lambda: {"batch": "", "playlist": True, "pisah": True, "kecepatan": {"pilihan": [8, 10], "preset": {"2D": 8, "3D": 8, "Real": 8}, "detik": {d: {"8": 14700, "10": 10890} for d in ("2D", "3D", "Real")}, "terukur": {"2D": True, "3D": False, "Real": True}, "saran_di_atas": 10800}, "urutan": True, "buang": True, "files": [{"path": p, "kind": k, "ukuran": 240_000_000, **({"kembar": 1} if p in ("video/02.mkv", "video/03.mkv") else {}), "kelompok": "foto" if p.endswith("jpg") else "video", "subs": ["ind Indonesia (ass)", "eng (subrip)"] if p == "video/01.mkv" else []} for p, k in BERKAS]},
 }
 
 
@@ -105,6 +111,33 @@ class Tangani(BaseHTTPRequestHandler):
         j = urlsplit(self.path).path
         if j == "/v1/sync":
             return self.kirim(200, sinkron("http://" + self.headers["Host"]))
+        if j.startswith("/situs"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Set-Cookie", "sesi=kue-tiruan-77; HttpOnly; Path=/")
+            self.send_header("Content-Length", str(len(SITUS)))
+            self.end_headers()
+            return self.wfile.write(SITUS)
+        if j in ("/unduhan/7", "/unduhan/8"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", "attachment; filename=\"Perjalanan Senja.mp4\"")
+            self.send_header("Content-Length", "900000000")
+            self.end_headers()
+            n, sebab = 0, "habis dibaca"
+            self.connection.settimeout(5)
+            try:
+                while n < 900_000_000:
+                    self.wfile.write(b"x" * 100_000)
+                    n += 100_000
+                    time.sleep(0.01)  # sekitar 10 MB per detik
+            except TimeoutError:
+                sebab = "tidak dibaca lagi"
+            except OSError:
+                sebab = "diputus HP"
+            print(f"UNDUHAN BERHENTI DI {n // 1_000_000} MB, {sebab}", flush=True)
+            self.close_connection = True
+            return None
         if j.endswith(".mp4"):
             return self.berkas(pathlib.Path(__file__).parent / "contoh/uji.mp4", "video/mp4")
         apk = pathlib.Path(__file__).parent.parent / "keluaran/uji/baru.apk"
@@ -132,6 +165,9 @@ class Tangani(BaseHTTPRequestHandler):
         if j == "/v1/playlist":
             if badan["action"] == "remove":
                 return self.kirim(200, {"removed": len(badan["ids"])})
+            if badan["action"] == "order":
+                print("URUTAN", ",".join(badan["ids"]), flush=True)
+                return self.kirim(200, {"ordered": len(badan["ids"])})
             s = {v: k for k, v in SERI.items()}[badan["series_id"]]
             it = [{"id": x, "name": f"{NAMA[s]}.Part-{7 + n:02d}.{'jpg' if int(x[1:]) % 3 == 2 else 'mp4'}", "part_no": 7 + n} for n, x in enumerate(badan["ids"])]
             return self.kirim(200, {"dry": badan.get("dry", False), "added": len(it), "title": NAMA[s], "items": it, "conflicts": []})
@@ -140,11 +176,20 @@ class Tangani(BaseHTTPRequestHandler):
         if j == "/v1/person":
             ORANG.update({k: badan[k] for k in ("bio", "alias")})
             return self.kirim(200, {"id": badan["id"], "person": ORANG})
+        if j in ("/v1/move", "/v1/folders"):
+            print("PINDAH", j, badan.get("ids") or badan.get("id"), badan.get("folder_id") or badan.get("parent_id"), flush=True)
+            return self.kirim(200, {"moved": 1})
         if j.startswith("/v1/"):
             return self.kirim(400, {"error": "Tidak ada label"})
+        if j == "/api/jobs":
+            a = (badan.get("akses") or {}).get(badan["links"][0]) or {}
+            print("JOB BARU", badan["links"], "kuki", "sesi=kue-tiruan-77" in a.get("kuki", ""), "ua", "Firefox/" in a.get("ua", ""), "rujukan", a.get("rujukan"), "berkas", a.get("berkas"), flush=True)
+            return self.kirim(200, {"id": 10, "akses": bool(badan.get("akses"))})
         if j.endswith("/names"):
             no, isi = {}, []
             for p in badan.get("urutan") or [p for p, _ in BERKAS]:
+                if p in badan.get("buang", []):
+                    continue
                 k = ("foto" if p.endswith("jpg") else "video") if badan.get("pisah") else ""
                 no[k] = no.get(k, 0) + 1
                 b, ext = badan.get("base_foto" if k == "foto" else "base") or "", p.rsplit(".", 1)[1].replace("mkv", "mp4")

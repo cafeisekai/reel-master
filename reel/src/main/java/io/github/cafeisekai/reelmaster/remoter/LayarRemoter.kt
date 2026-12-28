@@ -55,6 +55,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.cafeisekai.reelmaster.R
 import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.browser.KeadaanBrowser
+import io.github.cafeisekai.reelmaster.browser.LayarBrowser
 import io.github.cafeisekai.reelmaster.jaringan.GalatServer
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import io.github.cafeisekai.reelmaster.pengaturan.Halaman
@@ -79,6 +81,7 @@ internal sealed interface Tampil {
     data object Rclone : Tampil
     data class Formulir(val id: Int) : Tampil
     data object Kirim : Tampil
+    data object Browser : Tampil
 }
 
 /** Keadaan layar Remoter, bertahan saat pindah tab dan putar layar. */
@@ -138,7 +141,17 @@ internal object KeadaanRemoter {
         }
     }
 
-    fun bukaFormulir(id: Int) {
+    /** Formulir yang dibuka dari browser kembali ke browser. */
+    private var formulirDariBrowser = false
+
+    fun tutupFormulir(teks: String? = null) {
+        val browser = formulirDariBrowser
+        tampil = if (browser) Tampil.Browser else Tampil.Daftar
+        if (teks != null) if (browser) KeadaanBrowser.beriTahu(teks) else beriTahu(teks)
+    }
+
+    fun bukaFormulir(id: Int, dariBrowser: Boolean = false) {
+        formulirDariBrowser = dariBrowser
         // Yang dibuka sebelum unduhan selesai dimuat ulang: isi job mungkin sudah diketahui.
         if (formulir?.id != id || formulir?.awal == true) formulir = KeadaanFormulir(id)
         tampil = Tampil.Formulir(id)
@@ -230,6 +243,7 @@ fun LayarRemoter() {
         Tampil.Rclone -> LayarRclone(KeadaanRemoter.tambah)
         is Tampil.Formulir -> KeadaanRemoter.formulir?.let { LayarFormulir(it) }
         Tampil.Kirim -> KeadaanRemoter.kirim?.let { LayarKirim(it) }
+        Tampil.Browser -> LayarBrowser { KeadaanRemoter.tampil = Tampil.Daftar }
     }
 }
 
@@ -301,6 +315,7 @@ private fun LayarDaftar(antrean: Antrean) {
         "Remoter",
         pesan = { SnackbarHost(KeadaanRemoter.pesan) },
         aksi = {
+            TombolIkon(R.drawable.lucide_globe, "Browser") { KeadaanRemoter.tampil = Tampil.Browser }
             Box {
                 TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu Remoter") { menuLain = true }
                 DropdownMenu(menuLain, { menuLain = false }) {

@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
@@ -86,7 +87,7 @@ fun LayarMedia(saatPilihLokasi: () -> Unit) {
     }
     val tempat = vm.tempat
     val penampil = vm.tonton != null && tempat == Tempat.Daftar && vm.adaKunci
-    val sembunyi = penampil || vm.pilih.isNotEmpty() || vm.pilihKreator.isNotEmpty() || tempat is Tempat.Potong || tempat is Tempat.UbahPemeran
+    val sembunyi = penampil || vm.memilih || vm.pilihKreator.isNotEmpty() || tempat is Tempat.Potong || tempat is Tempat.UbahPemeran || tempat is Tempat.UrutPlaylist
     if (sembunyi) DisposableEffect(Unit) {
         Reel.kemudi.sembunyikanBilah = true
         onDispose { Reel.kemudi.sembunyikanBilah = false }
@@ -106,11 +107,12 @@ fun LayarMedia(saatPilihLokasi: () -> Unit) {
             tempat == Tempat.Pemeran -> KreatorManager(vm, "character")
             tempat is Tempat.UbahPemeran -> UbahPemeran(vm, tempat.isian)
             tempat is Tempat.Potong -> PotongFoto(vm, tempat)
+            tempat is Tempat.UrutPlaylist -> UrutPlaylist(vm, tempat.seri)
             // Penampil menutup daftar; daftar tidak digambar di belakangnya.
             penampil -> Penampil(vm, isi.media)
             else -> Daftar(vm, isi, saatPilihLokasi)
         }
-        SnackbarHost(vm.pesan, Modifier.align(Alignment.BottomCenter).padding(bottom = if (sembunyi) 64.dp else 0.dp))
+        SnackbarHost(vm.pesan, Modifier.align(Alignment.BottomCenter).padding(bottom = if (sembunyi || (vm.potongan != null && tempat == Tempat.Daftar)) 72.dp else 0.dp))
     }
     if (vm.adaKunci) JendelaMedia(vm)
 }
@@ -118,7 +120,8 @@ fun LayarMedia(saatPilihLokasi: () -> Unit) {
 @Composable
 private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
     val db = vm.db
-    val memilih = vm.pilih.isNotEmpty()
+    val memilih = vm.memilih
+    val potongan = vm.potongan
     val folder = db.folder[vm.folder]
     val kreatorSaja = vm.dariKreator && vm.saring.label.isNotEmpty()
     fun keKreator() = vm.kembaliKePengelola()
@@ -127,7 +130,7 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
     BackHandler(folder != null) { vm.bukaFolder(folder?.induk.orEmpty()) }
     BackHandler(kreatorSaja) { keKreator() }
     BackHandler(vm.cari.isNotEmpty()) { vm.cari = "" }
-    BackHandler(memilih) { vm.pilih = emptySet() }
+    BackHandler(memilih) { vm.selesaiPilih() }
 
     val jumlah = when {
         !vm.dimuat -> null
@@ -138,6 +141,7 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
     }
     fun pilihSemua() {
         vm.pilih = vm.pilih + isi.media.map { it.id }
+        if (vm.pilihFolder.isNotEmpty()) vm.pilihFolder += isi.folder.map { it.id }
     }
 
     LayarReel(
@@ -156,8 +160,8 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
         bilah = if (memilih) ({
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(Color.Transparent, Color.Transparent),
-                navigationIcon = { TombolIkon(R.drawable.lucide_x, "Batalkan pilihan") { vm.pilih = emptySet() } },
-                title = { Text("${vm.pilih.size} dipilih", maxLines = 1) },
+                navigationIcon = { TombolIkon(R.drawable.lucide_x, "Batalkan pilihan") { vm.selesaiPilih() } },
+                title = { Text("${vm.pilih.size + vm.pilihFolder.size} dipilih", maxLines = 1) },
                 actions = { TombolIkon(R.drawable.lucide_check_check, "Pilih semua") { pilihSemua() } },
             )
         }) else null,
@@ -173,7 +177,7 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
             }
         },
         tombolApung = {
-            if (!memilih && vm.cari.isEmpty() && !vm.saring.label.isNotEmpty()) FloatingActionButton(onClick = { vm.buka(Jendela.FolderBaru) }) {
+            if (!memilih && vm.cari.isEmpty() && !vm.saring.label.isNotEmpty()) FloatingActionButton(onClick = { vm.buka(Jendela.FolderBaru) }, Modifier.padding(bottom = if (potongan != null) 72.dp else 0.dp)) {
                 Ikon(R.drawable.lucide_plus, "Folder baru")
             }
         },
@@ -184,7 +188,7 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
                     IsiDaftar(vm, isi, sela)
                 }
             }
-            if (memilih) BilahAksi(vm, vm.pilih.toList())
+            if (vm.pilihFolder.isNotEmpty()) BilahAksiFolder(vm) else if (memilih) BilahAksi(vm, vm.pilih.toList()) else if (potongan != null) BilahTempel(vm, potongan)
         }
     }
 }
@@ -204,6 +208,10 @@ private fun MenuTitik(vm: MediaVm, pilihSemua: () -> Unit, adaMedia: Boolean) = 
         )
         DropdownMenuItem({ Text("Pemeran Manager") }, tutupLalu { vm.bukaPengelola(Tempat.Pemeran) }, leadingIcon = { Ikon(R.drawable.lucide_user_round, null) })
         DropdownMenuItem({ Text("Tag Manager") }, tutupLalu { vm.bukaPengelola(Tempat.Tag) }, leadingIcon = { Ikon(R.drawable.lucide_tags, null) })
+        DropdownMenuItem(
+            { Text("Urutkan playlist") }, tutupLalu { vm.buka(Jendela.DaftarPlaylist) }, enabled = vm.playlist.isNotEmpty(),
+            leadingIcon = { Ikon(R.drawable.lucide_layout_list, null) },
+        )
         DropdownMenuItem({ Text("Pilih semua") }, tutupLalu(pilihSemua), leadingIcon = { Ikon(R.drawable.lucide_check_check, null) }, enabled = adaMedia)
         DropdownMenuItem(
             { Text(if (vm.kisi) "Tampilan daftar" else "Tampilan kisi") }, tutupLalu { vm.gantiKisi(!vm.kisi) },
@@ -300,9 +308,11 @@ private fun IsiDaftar(vm: MediaVm, isi: Isi, sela: PaddingValues) {
         }
         return
     }
-    val memilih = vm.pilih.isNotEmpty()
+    val memilih = vm.memilih
     val mencari = vm.cari.isNotEmpty() || vm.saring.label.isNotEmpty()
     fun ketuk(m: Media) = if (memilih) vm.tekanPilih(m.id) else vm.tonton = m.id
+    fun ketuk(f: Folder) = if (memilih) vm.tekanPilihFolder(f.id) else vm.bukaFolder(f.id)
+    fun redup(dipotong: Boolean?) = if (dipotong == true) Modifier.alpha(0.4f) else Modifier
     // Posisi gulir per folder.
     val kunciGulir = "${vm.folder}|${vm.cari}"
     if (vm.kisi) {
@@ -315,12 +325,12 @@ private fun IsiDaftar(vm: MediaVm, isi: Isi, sela: PaddingValues) {
         ) {
             if (galat != null) item("luring", span = { GridItemSpan(maxLineSpan) }) { luring() }
             items(isi.folder, key = { "f:${it.id}" }) { f ->
-                Petak(f.nama, false, null, { vm.bukaFolder(f.id) }, { vm.buka(Jendela.MenuFolder(f.id)) }) {
+                Petak(f.nama, f.id in vm.pilihFolder, if (memilih) f.id in vm.pilihFolder else null, { ketuk(f) }, { vm.tekanPilihFolder(f.id) }, redup(vm.potongan?.folder?.contains(f.id))) {
                     GambarKecil(null, R.drawable.lucide_folder, Modifier.fillMaxSize(), 40.dp)
                 }
             }
             items(isi.media, key = { "m:${it.id}" }) { m ->
-                Petak(m.nama, m.id in vm.pilih, if (memilih) m.id in vm.pilih else null, { ketuk(m) }, { vm.tekanPilih(m.id) }) {
+                Petak(m.nama, m.id in vm.pilih, if (memilih) m.id in vm.pilih else null, { ketuk(m) }, { vm.tekanPilih(m.id) }, redup(vm.potongan?.media?.contains(m.id))) {
                     GambarKecil(db.alamatKecil(m), if (m.video) R.drawable.lucide_film else R.drawable.lucide_image, Modifier.fillMaxSize())
                     if (m.dalamPlaylist) vm.playlist[m.seri]?.let { p ->
                         LencanaPart(ikonPlaylist(p.album), m.part!!, "Playlist ${teksPart(m, vm.playlist)}", Modifier.align(Alignment.TopStart))
@@ -337,16 +347,21 @@ private fun IsiDaftar(vm: MediaVm, isi: Isi, sela: PaddingValues) {
         LazyColumn(Modifier.fillMaxSize(), gulir, bawah, verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             if (galat != null) item("luring") { luring() }
             itemsIndexed(isi.folder, key = { _, f -> "f:${f.id}" }) { i, f ->
+                val dipilih = f.id in vm.pilihFolder
                 BarisKartu(
-                    f.nama, i, total, keterangan = isiFolderTeks(db, f), ikon = R.drawable.lucide_folder,
-                    belakang = { TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu folder ${f.nama}") { vm.buka(Jendela.MenuFolder(f.id)) } },
-                    saatTahan = { vm.buka(Jendela.MenuFolder(f.id)) },
-                ) { vm.bukaFolder(f.id) }
+                    f.nama, i, total, redup(vm.potongan?.folder?.contains(f.id)).semantics { selected = dipilih }, keterangan = isiFolderTeks(db, f), ikon = R.drawable.lucide_folder,
+                    belakang = {
+                        if (memilih) TandaPilih(dipilih)
+                        else TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu folder ${f.nama}") { vm.buka(Jendela.MenuFolder(f.id)) }
+                    },
+                    terpilih = dipilih,
+                    saatTahan = { vm.tekanPilihFolder(f.id) },
+                ) { ketuk(f) }
             }
             itemsIndexed(isi.media, key = { _, m -> "m:${m.id}" }) { i, m ->
                 val dipilih = m.id in vm.pilih
                 BarisKartu(
-                    m.nama, isi.folder.size + i, total, Modifier.semantics { selected = dipilih },
+                    m.nama, isi.folder.size + i, total, redup(vm.potongan?.media?.contains(m.id)).semantics { selected = dipilih },
                     keterangan = keteranganMedia(vm, m, mencari),
                     depan = {
                         Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))) {
@@ -413,10 +428,10 @@ private fun LencanaPart(ikon: Int, part: Int, ket: String, modifier: Modifier) =
 
 @Composable
 private fun Petak(
-    nama: String, terpilih: Boolean, tanda: Boolean?, saatKlik: () -> Unit, saatTahan: () -> Unit,
+    nama: String, terpilih: Boolean, tanda: Boolean?, saatKlik: () -> Unit, saatTahan: () -> Unit, modifier: Modifier = Modifier,
     gambar: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) = Column(
-    Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = saatKlik, onLongClick = saatTahan).semantics { selected = terpilih },
+    modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = saatKlik, onLongClick = saatTahan).semantics { selected = terpilih },
 ) {
     Surface(
         Modifier.fillMaxWidth().aspectRatio(1f), shape = RoundedCornerShape(16.dp),

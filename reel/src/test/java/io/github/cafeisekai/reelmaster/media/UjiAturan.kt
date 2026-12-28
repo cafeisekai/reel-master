@@ -175,7 +175,7 @@ class UjiAturan {
             folder = listOf(Folder("a", "", "A"), Folder("b", "a", "B"), Folder("c", "", "C")).associateBy { it.id },
             media = listOf(Media("m", folder = "b", nama = "m"), Media("n", nama = "n")).associateBy { it.id },
         )
-        fun baris(x: String? = null) = pohonFolder(db, x).map { "${it.dalam}${it.id}" }
+        fun baris(x: String? = null) = pohonFolder(db, setOfNotNull(x)).map { "${it.dalam}${it.id}" }
         assertEquals(listOf("0", "1a", "2b", "1c"), baris())
         assertEquals(listOf("0", "1c"), baris("a"))
         assertEquals(listOf("m"), mediaDalam(db, "b"))

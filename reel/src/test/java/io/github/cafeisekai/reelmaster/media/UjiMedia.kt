@@ -383,7 +383,8 @@ class UjiMedia : UjiLayar() {
         jeda()
         potretSemua("media_label")
         teks("Studio Contoh").performClick()
-        layar.onNode(hasSetTextAction() and hasText("Tambah negara baru")).performTextInput("Jepang")
+        layar.onNode(hasSetTextAction() and hasText("Cari atau tambah negara")).performTextInput("Jepang")
+        teks("Indonesia · sebagian").assertDoesNotExist() // pilihan menyempit mengikuti ketikan
         ket("Tambah negara").performClick()
         teks("Simpan 2 perubahan").performClick()
         val b = kirimanKe("/v1/label").single()
@@ -422,13 +423,86 @@ class UjiMedia : UjiLayar() {
         tungguTeks("Folder dibuat")
 
         tahan("Contoh Klip 2.mp4")
-        ket("Pindahkan").performClick()
+        ket("Potong").performClick()
+        ket("Pilih dari daftar folder").performClick()
         teks("Media ReelOFF (paling atas)").assertExists()
         potretSemua("media_pindah")
         layar.onNode(hasText("Pantai") and androidx.compose.ui.test.hasClickAction()).performClick()
         val p = kirimanKe("/v1/move").single()
         assertEquals("f3", p.getString("folder_id"))
         assertEquals(listOf("m0"), p.getJSONArray("ids").teks())
+    }
+
+    @Test
+    fun potong_folder_dan_media_lalu_tempel() {
+        muat()
+        tahan("Arsip Lama")
+        teks("Contoh Klip 2.mp4").performClick()
+        teks("2 dipilih").assertExists()
+        jeda()
+        potret("media_pilih_campur")
+        teks("Potong").performClick()
+        teks("1 folder dan 1 media").assertExists()
+        teks("Buka folder tujuannya").assertExists()
+        teks("Tempel").assertIsNotEnabled()
+        // Tidak bisa ditempel di dalam dirinya sendiri.
+        teks("Arsip Lama").performClick()
+        layar.onNodeWithText("di dalam dirinya sendiri", substring = true).assertExists()
+        teks("Tempel").assertIsNotEnabled()
+        ket("Kembali").performClick()
+        jeda()
+        potret("media_tempel")
+        teks("Liburan").performClick()
+        teks("Tempel ke Liburan").assertExists()
+        teks("Tempel").performClick()
+        tungguTeks("1 folder dan 1 media dipindahkan ke Liburan")
+        val f = kirimanKe("/v1/folders").single()
+        assertEquals(listOf("update", "f2", "f1"), listOf(f.getString("action"), f.getString("id"), f.getString("parent_id")))
+        assertEquals(listOf("m0"), kirimanKe("/v1/move").single().getJSONArray("ids").teks())
+        assertEquals(null, vm.potongan)
+
+        // Gagal: yang dipotong tidak hilang, jadi bisa dicoba lagi.
+        balasPost = { _, _ -> 409 to """{"error":"Nama folder sudah dipakai"}""" }
+        layar.runOnUiThread { vm.potong(listOf("m1")); vm.tempel("f1") }
+        tungguTeks("Nama folder sudah dipakai")
+        assertEquals(listOf("m1"), vm.potongan!!.media)
+        ket("Batal memindahkan").performClick()
+        assertEquals(null, vm.potongan)
+    }
+
+    @Test
+    fun urutkan_playlist_dari_media() {
+        pakaiPlaylist()
+        balasPost = { _, _ -> 200 to """{"ordered":2}""" }
+        muat()
+        ket("Menu").performClick()
+        teks("Urutkan playlist").performClick()
+        teks("Album · 2 media").performClick()
+        layar.onNodeWithText("Matahari terbenam · 2 media").assertExists()
+        teks("Simpan").assertIsNotEnabled()
+        teks("Balik").performClick()
+        jeda()
+        potret("media_urut")
+        // Belum disimpan: keluar ditanya dulu.
+        ket("Kembali").performClick()
+        teks("Buang urutan baru?").assertExists()
+        teks("Batal").performClick()
+        teks("Simpan").performClick()
+        val b = kirimanKe("/v1/playlist").single()
+        assertEquals("order" to "s1", b.getString("action") to b.getString("series_id"))
+        assertEquals(listOf("m5", "m2"), b.getJSONArray("ids").teks())
+        tungguTeks("Urutan playlist disimpan")
+        assertEquals(Tempat.Daftar, vm.tempat)
+
+        // Dari media terpilih juga bisa.
+        tahan("Taman kota.jpg")
+        ket("Playlist").performClick()
+        teks("Urutkan isi Matahari terbenam").performClick()
+        assertEquals(Tempat.UrutPlaylist("s1"), vm.tempat)
+        val y = ket("Seret Taman kota.jpg").fetchSemanticsNode().positionInRoot.y - ket("Seret Matahari terbenam.jpg").fetchSemanticsNode().positionInRoot.y
+        ket("Seret Matahari terbenam.jpg").performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, y / 10)) }; up() }
+        teks("Simpan").performClick()
+        assertEquals(listOf("m5", "m2"), kirimanKe("/v1/playlist").last().getJSONArray("ids").teks())
     }
 
     @Test

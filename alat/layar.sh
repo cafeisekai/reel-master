@@ -64,6 +64,37 @@ if [ -n "$(letak "Nama dasar video (kosong = nama asli)")" ]; then
   [ "$2" -gt "$4" ] || { echo "SERET GAGAL: $dari ke $ke, jadi $*"; exit 1; }
   adb shell input keyevent BACK; sleep 2
 fi
+# Browser dengan Firefox sungguhan: halaman ber-cookie, iklan, tombol download, lalu link masuk ke Remoter.
+ketuk "Browser"; potret 30-browser 12; ketuk "Alamat"; sleep 2; adb shell input text "localhost:8088/situs"; adb shell input keyevent ENTER; potret 31-situs 20
+web() { adb shell input tap 540 "$1"; } # letak isi halaman web di uiautomator tidak bisa diandalkan
+web 462; potret 32-tangkap 6
+ketuk "Kirim ke Remoter"; potret 33-terkirim 4
+grep -q "JOB BARU \['http://localhost:8088/unduhan/7'\] kuki True ua True rujukan http://localhost:8088/situs berkas True" catatan/server-tiruan.log || { echo "LINK BROWSER TIDAK SAMPAI UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
+grep "UNDUHAN" catatan/server-tiruan.log || echo "UNDUHAN BELUM BERHENTI"
+[ -n "$(letak "uBlock Origin aktif")" ] || { echo "UBLOCK TIDAK AKTIF"; exit 1; }
+[ -n "$(letak "Iklan diblokir")" ] || { echo "IKLAN TIDAK DIBLOKIR"; exit 1; }
+ketuk "uBlock Origin aktif"; potret 34-ublock 8; [ -n "$(letak "uBlock Origin")" ] || { echo "JENDELA UBLOCK TIDAK TERBUKA"; exit 1; }; adb shell input keyevent BACK; sleep 2
+web 733; potret 35-pilihan 3; ketuk "720p"; sleep 2; potret 35b-dipilih 2; ketuk "Oke"; potret 35c-dijawab 3; [ -n "$(letak "Mutu 720p")" ] || { echo "JAWABAN TIDAK SAMPAI KE HALAMAN"; exit 1; }
+web 1007; potret 36-jendela 8; adb shell input keyevent BACK; sleep 3; potret 37-kembali
+web 1279; potret 37b-unduh-tab-baru 6; ketuk "Kirim ke Remoter"; potret 37c-terkirim 4
+grep -q "JOB BARU \['http://localhost:8088/unduhan/8'\] kuki True ua True rujukan http://localhost:8088/situs berkas True" catatan/server-tiruan.log || { echo "UNDUHAN DI TAB BARU TIDAK UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
+[ -n "$(letak "localhost:8088/situs")" ] || { echo "TIDAK KEMBALI KE HALAMAN ASAL"; exit 1; }
+# Link berbagi ditawarkan tanpa membuka halamannya; "Buka halamannya" tetap membukanya.
+web 1826; potret 37d-mega 5; [ -n "$(letak "Link Mega")" ] || { echo "LINK MEGA TIDAK DITAWARKAN"; exit 1; }
+ketuk "Kirim ke Remoter"; sleep 4
+ketuk "Isi formulir"; potret 37h-formulir 5; adb shell input keyevent BACK; sleep 4
+grep -q "JOB BARU \['https://mega.nz/file/AbCdEfGh#k*'\] kuki False" catatan/server-tiruan.log || { echo "LINK MEGA TIDAK UTUH"; grep "JOB BARU" catatan/server-tiruan.log || true; exit 1; }
+[ -n "$(letak "localhost:8088/situs")" ] || { echo "TAB MEGA IKUT TERBUKA"; exit 1; }
+web 1552; potret 37e-gofile 5; [ -n "$(letak "Link Gofile")" ] || { echo "LINK GOFILE TIDAK DITAWARKAN"; exit 1; }
+ketuk "Buka halamannya"; potret 37f-halaman-gofile 12
+xy=$(letak "Muat ulang"); y=${xy#* }; adb shell input swipe 300 "$y" 800 "$y" 250; potret 37i-geser-tab 1; sleep 2
+[ -n "$(letak "localhost:8088/situs")" ] || { echo "GESER TAB TIDAK JALAN"; exit 1; }
+adb shell input swipe 800 "$y" 300 "$y" 250; sleep 3
+[ -z "$(letak "Link Gofile")$(letak "localhost:8088/situs")" ] || { echo "HALAMAN GOFILE TIDAK TERBUKA"; exit 1; }
+for _ in 1 2 3 4; do [ -n "$(letak "localhost:8088/situs")" ] && break; adb shell input keyevent BACK; sleep 3; done; potret 37g-pulang
+adb shell input swipe 540 462 540 462 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
+ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 10; [ -n "$(letak "Setelan uBlock Origin")" ] || { echo "SETELAN UBLOCK TIDAK TERBUKA"; exit 1; }
+ketuk "Tutup browser"; sleep 2
 ketuk "Termux"; potret 04-termux
 ketuk "VPS"; potret 05-vps 7
 ketuk "Bersihkan ruang"; potret 06-ruang; adb shell input keyevent BACK; sleep 2
@@ -79,6 +110,20 @@ tahan() { # tekan lama, masuk mode pilih
 }
 tahan "Kereta Malam.Part-01.mp4"; ketuk "Playlist"; potret 10c-pilih-playlist 3
 ketuk "Hutan Lumut"; potret 10d-tambah-playlist 4; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2
+# Urutkan playlist yang sudah ada: seret baris pertama ke bawah, lalu simpan.
+ketuk "Menu"; sleep 2; ketuk "Urutkan playlist"; sleep 3; ketuk "Hutan Lumut"; potret 10l-urutkan 4
+geser() { # seret dari pegangan $1 ke pegangan $2
+  local a b; a=$(letak "$1"); b=$(letak "$2"); [ -n "$a" ] && [ -n "$b" ] || { echo "TIDAK KETEMU: $1 / $2"; exit 1; }
+  # shellcheck disable=SC2086
+  adb shell input swipe $a $b 1500; sleep 2
+}
+geser "Seret Hutan Lumut.Part-01.jpg" "Seret Hutan Lumut.Part-02.jpg"; potret 10m-diseret 2; ketuk "Simpan"; potret 10n-tersimpan 4
+grep "URUTAN" catatan/server-tiruan.log || { echo "URUTAN TIDAK TERKIRIM"; exit 1; }
+grep -q "URUTAN m2,m8" catatan/server-tiruan.log && { echo "URUTAN TIDAK BERUBAH"; exit 1; }
+# Potong folder dan media, buka folder tujuan, tempel.
+tahan "Koleksi 3D"; ketuk "Hutan Lumut.Part-01.jpg"; potret 10o-dipilih 2; ketuk "Potong"; sleep 2; ketuk "Koleksi 2D"; potret 10p-tempel 3; ketuk "Tempel"; potret 10q-ditempel 4
+[ "$(grep -c "^PINDAH" catatan/server-tiruan.log)" = 2 ] || { echo "TEMPEL TIDAK UTUH"; grep "PINDAH" catatan/server-tiruan.log || true; exit 1; }
+adb shell input keyevent BACK; sleep 2
 ketuk "Menu"; sleep 2; ketuk "Kreator Manager"; potret 10-kreator 4; ketuk "Studio Langit"; potret 10a2-ubah-kreator 4; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2
 ketuk "Menu"; sleep 2; ketuk "Pemeran Manager"; potret 10f-pemeran 4; ketuk "Rara"; potret 10g-ubah-pemeran 4
 ketuk "Foto utama"; potret 10h-foto-asli 4; ketuk "Tutup foto"; sleep 2
@@ -95,8 +140,9 @@ adb shell "mkdir -p /sdcard/Documents; echo halo > /sdcard/Documents/catatan.txt
 adb shell am start -W -a android.intent.action.VIEW -t text/plain -d file:///sdcard/Documents/catatan.txt -n $UTAMA
 potret 13b-buka-berkas 6; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent HOME; sleep 2; adb shell am start -W -n $UTAMA; potret 14-kembali
-# Kunci Admin tidak boleh muncul di log.
+# Kunci Admin dan cookie tidak boleh muncul di log.
 adb logcat -d > catatan/logcat.txt
+if grep -q "kue-tiruan-" catatan/logcat.txt; then echo "COOKIE BOCOR DI LOG"; grep -n "kue-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
 if grep -q "kunci-tiruan-" catatan/logcat.txt; then echo "KUNCI BOCOR DI LOG"; grep -n "kunci-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
 if grep -E "ANR in $P|FATAL EXCEPTION" catatan/logcat.txt; then grep -A25 "FATAL EXCEPTION" catatan/logcat.txt | head -60; exit 1; fi
 # Uji bawaan KArchiver di perangkat.

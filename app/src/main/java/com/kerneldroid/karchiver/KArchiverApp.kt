@@ -41,6 +41,7 @@ class KArchiverApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        if (namaProses() != packageName) return // proses anak Firefox hanya menjalankan halaman web
         Reel.mulai(this)
         Notifikasi.siapkan(this)
         aturanKunci = AturanKunci({ Reel.setelan.kunciSidikJari.nilai })
@@ -89,6 +90,10 @@ class KArchiverApp : Application(), SingletonImageLoader.Factory {
             cleanupStaleCaches()
         }
     }
+
+    private fun namaProses(): String =
+        if (android.os.Build.VERSION.SDK_INT >= 28) getProcessName()
+        else runCatching { File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrDefault(packageName)
 
     private fun cleanupStaleCaches() {
         val now = System.currentTimeMillis()
