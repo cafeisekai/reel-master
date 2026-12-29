@@ -461,7 +461,11 @@ object MesinGecko : MesinWeb {
             }
             q = PilihanSandi(
                 tab, pilihan.map { SandiWeb(it.value.guid.orEmpty(), it.value.origin, it.value.username, it.value.password) },
-                isikan = { i -> if (!dijawab) selesai(p.confirm(pilihan[i])) }, batal = { if (!dijawab) selesai(p.dismiss()) },
+                isikan = { i ->
+                    if (!dijawab) selesai(p.confirm(pilihan[i]))
+                    val e = pilihan[i].value
+                    if (e.username.isNotEmpty()) port?.postMessage(JSONObject().put("nama", e.username).put("asal", e.origin))
+                }, batal = { if (!dijawab) selesai(p.dismiss()) },
             )
             p.setDelegate(object : PromptDelegate.PromptInstanceDelegate {
                 override fun onPromptDismiss(p: PromptDelegate.BasePrompt) = selesai(null)
