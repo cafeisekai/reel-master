@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.pengaturan.PintuSidik
@@ -393,6 +394,21 @@ class UjiBrowser : ServerUji() {
     }
 
     private fun sandi(situs: String, nama: String, isi: String) = SandiWeb("", "https://$situs", nama, isi, "https://$situs")
+
+    @Test
+    fun ketuk_alamat_lalu_ketik_mengganti_yang_lama() {
+        KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
+        pasang { LayarRemoter() }
+        ada("Cara mengambil file")
+        KeadaanBrowser.buka("satu.test/halaman")
+        ada("Isi https://satu.test/halaman")
+        layar.onNodeWithContentDescription("Alamat").performTouchInput { down(center); advanceEventTime(60); up() }
+        layar.mainClock.advanceTimeBy(500)
+        layar.waitForIdle()
+        layar.onNodeWithContentDescription("Alamat").performTextInput("dua.test")
+        layar.onNodeWithContentDescription("Alamat").performImeAction()
+        ada("Isi https://dua.test")
+    }
 
     @Test
     fun simpanan_sandi() {

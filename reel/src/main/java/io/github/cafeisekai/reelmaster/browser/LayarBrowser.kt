@@ -266,6 +266,13 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
     val gaya = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface)
     val ekstensi = tab.url.startsWith("moz-extension://")
     val tampil = if (ekstensi) "Setelan uBlock Origin" else tab.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+    LaunchedEffect(mengetik) {
+        // Ketukan yang memberi fokus juga menaruh kursor sesudahnya, di teks yang tadinya tampil.
+        // Alamat lama diblok lagi supaya ketikan menggantikannya.
+        if (!mengetik) return@LaunchedEffect
+        delay(100)
+        if (isi.text == tab.url || isi.text == tampil) isi = TextFieldValue(tab.url, TextRange(0, tab.url.length))
+    }
     BasicTextField(
         if (mengetik) isi else TextFieldValue(tampil), { isi = it },
         modifier.semantics { contentDescription = "Alamat" }.onFocusChanged {
