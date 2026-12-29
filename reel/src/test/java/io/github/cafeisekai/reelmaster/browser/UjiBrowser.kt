@@ -369,6 +369,13 @@ class UjiBrowser : ServerUji() {
         layar.waitForIdle()
         assertEquals("https://dua.test", KeadaanBrowser.aktif!!.url)
 
+        // HP sedang berat: gerakannya cepat tetapi cuma dilaporkan dua kali, dan jari terangkat belakangan.
+        fun sentak(x: Float) = layar.onNodeWithText("Muat ulang").performTouchInput { down(center); repeat(2) { moveBy(androidx.compose.ui.geometry.Offset(x / 2, 0f), 110) }; advanceEventTime(70); up() }
+        sentak(320f)
+        ada("Isi https://satu.test")
+        sentak(-320f)
+        ada("Isi https://dua.test")
+
         // Digeser pelan setengah jalan: kedua halaman terlihat berdampingan, dan kembali bila dilepas sebelum cukup jauh.
         layar.onNodeWithText("Muat ulang").performTouchInput { down(center); repeat(6) { advanceEventTime(200); moveBy(androidx.compose.ui.geometry.Offset(40f, 0f)) } }
         potret("browser-geser")

@@ -21,6 +21,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private const val SENTAKAN = 400L
+
 /** Pindah tab dengan jari: halaman ikut bergerak, tab di sebelahnya masuk dari samping, lalu dilepas ke yang terdekat. */
 class GeserTab(private val lingkup: CoroutineScope) {
     /** Geseran halaman dalam piksel; negatif = ke kiri. */
@@ -80,9 +82,10 @@ fun Modifier.geserPindahTab(g: GeserTab, boleh: (Offset) -> Boolean = { true }) 
     awaitEachGesture {
         val awal = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (!boleh(awal.position)) return@awaitEachGesture
-        val laju = VelocityTracker()
+        val laju = VelocityTracker().apply { addPosition(awal.uptimeMillis, awal.position) }
         var jarak = Offset.Zero
         var menggeser = false
+        var lama = 0L
         while (true) {
             val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == awal.id } ?: break
             laju.addPosition(c.uptimeMillis, c.position)
@@ -93,10 +96,17 @@ fun Modifier.geserPindahTab(g: GeserTab, boleh: (Offset) -> Boolean = { true }) 
             else if (abs(jarak.x) > viewConfiguration.touchSlop) {
                 menggeser = true
                 g.mulai()
+                g.seret(jarak.x - viewConfiguration.touchSlop * sign(jarak.x))
             }
             if (menggeser) c.consume()
+            lama = c.uptimeMillis - awal.uptimeMillis
             if (!c.pressed) break
         }
-        if (menggeser) g.lepas(laju.calculateVelocity().x, 400.dp.toPx())
+        if (!menggeser) return@awaitEachGesture
+        // HP yang sedang berat melaporkan sedikit gerakan, lalu kecepatan akhirnya terbaca terlalu kecil atau nol.
+        // Sentakan singkat memakai rata-ratanya, kecuali jari sudah berbalik arah.
+        val akhir = laju.calculateVelocity().x
+        val rata = if (lama in 1..SENTAKAN) jarak.x * 1000 / lama else 0f
+        g.lepas(if (akhir * jarak.x >= 0 && abs(rata) > abs(akhir)) rata else akhir, 400.dp.toPx())
     }
 }
