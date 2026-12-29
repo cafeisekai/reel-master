@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.pengaturan.PintuSidik
 import io.github.cafeisekai.reelmaster.remoter.KeadaanRemoter
 import io.github.cafeisekai.reelmaster.remoter.LayarRemoter
 import io.github.cafeisekai.reelmaster.remoter.ServerUji
@@ -38,6 +40,12 @@ class MesinTiruan : MesinWeb {
     override fun tampilkan(tab: TabWeb?) {}
     override fun bukaPerisai(tab: TabWeb) {}
     override fun setelanPerisai() {}
+    override suspend fun potret(tab: TabWeb): Boolean {
+        val b = android.graphics.Bitmap.createBitmap(60, 90, android.graphics.Bitmap.Config.ARGB_8888)
+        b.eraseColor(if ("satu" in tab.url) 0xFF35608A.toInt() else 0xFF7A4B2A.toInt())
+        KeadaanBrowser.simpanPotret(tab, b.asImageBitmap())
+        return true
+    }
     var kukiTerabox = ""
     override suspend fun kuki(url: String) = if ("rahasia.test" in url) "sesi=abc; b=2" else if ("terabox.com" in url) kukiTerabox else ""
     override suspend fun ua(tab: TabWeb) = "Firefox/162"
@@ -81,7 +89,7 @@ class UjiBrowser : ServerUji() {
 
     @Before
     fun pasangTiruan() {
-        for (n in listOf("reel_browser", "reel_akun")) Reel.app.getSharedPreferences(n, 0).edit().clear().commit()
+        for (n in listOf("reel_browser", "reel_akun", "reel_brankas")) Reel.app.getSharedPreferences(n, 0).edit().clear().commit()
         KeadaanBrowser.kosongkan()
         KeadaanBrowser.mesin = mesin
     }
@@ -351,14 +359,134 @@ class UjiBrowser : ServerUji() {
         fun geser(x: Float) = layar.onNodeWithText("Muat ulang").performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(x / 10, 0f)) }; up() }
         geser(400f)
         ada("Isi https://satu.test")
-        ada("1/2 · Situs satu.test")
         geser(400f) // sudah paling kiri
+        layar.waitForIdle()
         assertEquals("https://satu.test", KeadaanBrowser.aktif!!.url)
         geser(-400f)
         ada("Isi https://dua.test")
-        assertEquals("geseran bukan ketukan", false, "ulang" in (KeadaanBrowser.mesin as MesinTiruan).catatan)
+        assertEquals("geseran bukan ketukan", false, "ulang" in mesin.catatan)
         geser(20f)
+        layar.waitForIdle()
         assertEquals("https://dua.test", KeadaanBrowser.aktif!!.url)
+
+        // Digeser pelan setengah jalan: kedua halaman terlihat berdampingan, dan kembali bila dilepas sebelum cukup jauh.
+        layar.onNodeWithText("Muat ulang").performTouchInput { down(center); repeat(6) { advanceEventTime(200); moveBy(androidx.compose.ui.geometry.Offset(40f, 0f)) } }
+        potret("browser-geser")
+        layar.onNodeWithText("Muat ulang").performTouchInput { advanceEventTime(600); up() }
+        layar.waitForIdle()
+        assertEquals("https://dua.test", KeadaanBrowser.aktif!!.url)
+
+        // Dari bilah alamat juga bisa, kecuali sedang diketik.
+        layar.onNodeWithContentDescription("Alamat").performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(30f, 0f)) }; up() }
+        ada("Isi https://satu.test")
+        KeadaanBrowser.mengetik = true
+        layar.onNodeWithContentDescription("Alamat").performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-30f, 0f)) }; up() }
+        layar.waitForIdle()
+        assertEquals("https://satu.test", KeadaanBrowser.aktif!!.url)
+    }
+
+    private fun sandi(situs: String, nama: String, isi: String) = SandiWeb("", "https://$situs", nama, isi, "https://$situs")
+
+    @Test
+    fun simpanan_sandi() {
+        for ((teks, asal) in listOf(
+            "contoh.com" to "https://contoh.com", " https://Contoh.com/masuk?x=1 " to "https://contoh.com", "http://a.test:8080/x" to "http://a.test:8080",
+            "google.com" to "https://google.com", "situsku" to null, "dua kata" to null, "" to null,
+        )) assertEquals(teks, asal, asalDari(teks))
+        repeat(50) { val s = sandiAcak(); assertTrue(s, s.length == 18 && s.any { it.isDigit() } && s.any { it.isUpperCase() } && s.any { it.isLowerCase() } && s.any { !it.isLetterOrDigit() }) }
+
+        val a = sandi("masuk.contoh.com", "budi", "satu-rahasia")
+        assertEquals(null, SimpananSandi.tawaran(a)!!.lama)
+        SimpananSandi.simpan(a)
+        assertEquals("sudah tersimpan: tidak ditanya", null, SimpananSandi.tawaran(a))
+        assertEquals("satu-rahasia", SimpananSandi.tawaran(a.copy(sandi = "dua-rahasia"))!!.lama!!.sandi)
+        SimpananSandi.simpan(a.copy(sandi = "dua-rahasia"))
+        SimpananSandi.simpan(sandi("lain.test", "budi", "tiga-rahasia"))
+        SimpananSandi.lupakanIngatan() // aplikasi dimulai ulang
+        assertEquals(listOf("lain.test" to "tiga-rahasia", "masuk.contoh.com" to "dua-rahasia"), SimpananSandi.semua.map { situs(it.asal) to it.sandi })
+        assertEquals(listOf("budi"), SimpananSandi.untuk("contoh.com").map { it.nama })
+        assertEquals(emptyList<SandiWeb>(), SimpananSandi.untuk("ontoh.com"))
+        assertEquals("terenkripsi", false, "rahasia" in Reel.app.getSharedPreferences("reel_brankas", 0).all.toString())
+        assertEquals("tidak ikut tercetak", false, "rahasia" in SimpananSandi.semua.toString())
+        // Situsnya diganti: keterangan formulir lamanya tidak ikut.
+        SimpananSandi.simpan(SimpananSandi.semua[1].copy(asal = "https://baru.test", aksi = null))
+        assertEquals(listOf("baru.test" to null, "lain.test" to "https://lain.test"), SimpananSandi.semua.map { situs(it.asal) to it.aksi })
+        SimpananSandi.aturJangan("https://bank.test", true)
+        assertEquals(null, SimpananSandi.tawaran(sandi("bank.test", "x", "y")))
+    }
+
+    @Test
+    fun manajer_sandi() {
+        KeadaanRemoter.tampil = io.github.cafeisekai.reelmaster.remoter.Tampil.Browser
+        pasang { LayarRemoter() }
+        ada("Cara mengambil file")
+        KeadaanBrowser.buka("contoh.com/masuk")
+        ada("Isi https://contoh.com/masuk")
+
+        // Setelah masuk akun, ditanya lalu disimpan.
+        KeadaanBrowser.tawarkanSandi(sandi("contoh.com", "budi@contoh.com", "satu-rahasia"))
+        ada("Simpan sandi untuk contoh.com?")
+        potretSemua("sandi-tawaran")
+        layar.onNodeWithText("Simpan").performClick()
+        ada("Sandi disimpan")
+        KeadaanBrowser.tawarkanSandi(sandi("bank.test", "budi", "x"))
+        ada("Jangan tanya lagi di situs ini")
+        layar.onNodeWithText("Jangan tanya lagi di situs ini").performClick()
+
+        // Kembali ke formulirnya: satu ketukan mengisi.
+        var terisi = -1
+        KeadaanBrowser.pilihanSandi = PilihanSandi(KeadaanBrowser.aktif!!, SimpananSandi.semua + sandi("contoh.com", "", "z"), { terisi = it; KeadaanBrowser.pilihanSandi = null }, {})
+        ada("Tanpa nama pengguna")
+        potret("sandi-isi")
+        layar.onNodeWithText("budi@contoh.com").performClick()
+        assertEquals(0, terisi)
+
+        // Manajernya dikunci sidik jari.
+        val (tersedia, minta) = PintuSidik.tersedia to PintuSidik.minta
+        var jawab: ((String?) -> Unit)? = null
+        PintuSidik.tersedia = { true }
+        PintuSidik.minta = { _, _, hasil -> jawab = hasil }
+        try {
+            layar.onNodeWithContentDescription("Menu browser").performClick()
+            ada("Manajer Sandi")
+            potretSemua("browser-menu")
+            layar.onNodeWithText("Manajer Sandi").performClick()
+            tunggu { jawab != null }
+            assertEquals(0, layar.onAllNodesWithText("budi@contoh.com").fetchSemanticsNodes().size)
+            layar.runOnUiThread { jawab!!("") }
+            ada("Manajer Sandi terkunci")
+            jawab = null
+            layar.onNodeWithText("Buka").performClick()
+            layar.runOnUiThread { jawab!!(null) }
+        } finally {
+            PintuSidik.tersedia = tersedia
+            PintuSidik.minta = minta
+        }
+        ada("budi@contoh.com")
+        ada("Tidak ditanya lagi")
+        potret("sandi-daftar")
+
+        layar.onNodeWithContentDescription("Tambah sandi").performClick()
+        ada("Buat sandi acak")
+        layar.onNodeWithText("Situs").performTextReplacement("bukan situs")
+        layar.onNodeWithText("Buat sandi acak").performClick()
+        layar.onNodeWithText("Simpan").performClick()
+        ada("Tulis alamat situsnya")
+        layar.onNodeWithText("Situs").performTextReplacement("lain.test")
+        layar.onNodeWithContentDescription("Lihat sandi").performClick()
+        potretSemua("sandi-tambah")
+        layar.onNodeWithText("Simpan").performClick()
+        ada("lain.test")
+        assertEquals(18, SimpananSandi.semua.single { it.asal == "https://lain.test" }.sandi.length)
+        layar.onNodeWithText("lain.test").performClick()
+        ada("Hapus sandi ini")
+        layar.onNodeWithText("Hapus sandi ini").performClick()
+        ada("Hapus sandi ini?")
+        layar.onNodeWithText("Hapus").performClick()
+        layar.waitForIdle()
+        assertEquals(listOf("https://contoh.com"), SimpananSandi.semua.map { it.asal })
+        layar.onNodeWithContentDescription("Kembali").performClick()
+        ada("Isi https://contoh.com/masuk")
     }
 
     @Test

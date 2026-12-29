@@ -1,8 +1,10 @@
 package io.github.cafeisekai.reelmaster.browser
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import io.github.cafeisekai.reelmaster.Reel
@@ -13,9 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autocomplete
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -45,6 +49,9 @@ object MesinGecko : MesinWeb {
     private val nomor = AtomicInteger()
     private var jendelaPerisai: GeckoSession? = null
     private var tampak: TabWeb? = null
+    private var layar: GeckoView? = null
+    /** Tab yang alamatnya sudah diserahkan ke Firefox. Sesi yang terbuka saja belum tentu: tampilan membukanya kosong. */
+    private val dimuat = HashSet<Int>()
 
     private fun mesin(): GeckoRuntime = runtime ?: GeckoRuntime.create(
         Reel.app,
@@ -52,8 +59,16 @@ object MesinGecko : MesinWeb {
             .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_DARK).loginAutofillEnabled(false).build(),
     ).also {
         runtime = it
+        it.autocompleteStorageDelegate = object : Autocomplete.StorageDelegate {
+            override fun onLoginFetch(domain: String) = GeckoResult.fromValue(SimpananSandi.untuk(domain).map(::entri).toTypedArray())
+            override fun onLoginFetch() = GeckoResult.fromValue(SimpananSandi.semua.map(::entri).toTypedArray())
+        }
         pasangEkstensi(it.webExtensionController)
     }
+
+    /** Tanpa keterangan formulir (ditambah sendiri oleh pemakai), berlaku untuk semua formulir di situs itu. */
+    private fun entri(s: SandiWeb) = Autocomplete.LoginEntry.Builder().guid(s.id).origin(s.asal).username(s.nama).password(s.sandi)
+        .formActionOrigin(s.aksi ?: if (s.realm == null) "" else null).httpRealm(s.realm).build()
 
     // ---------- ekstensi ----------
 
@@ -101,7 +116,7 @@ object MesinGecko : MesinWeb {
         KeadaanBrowser.galatPerisai = null
         e.setActionDelegate(aksi)
         e.setTabDelegate(object : WebExtension.TabDelegate {
-            override fun onNewTab(sumber: WebExtension, rincian: WebExtension.CreateTabDetails) = GeckoResult.fromValue(sesiBaru(KeadaanBrowser.tabBaru(anak = true)))
+            override fun onNewTab(sumber: WebExtension, rincian: WebExtension.CreateTabDetails) = GeckoResult.fromValue(sesiFirefox(KeadaanBrowser.tabBaru(anak = true)))
             override fun onOpenOptionsPage(sumber: WebExtension) = setelanPerisai()
         })
         sesi.forEach { (_, s) -> s.webExtensionController.setActionDelegate(e, aksi) }
@@ -187,6 +202,12 @@ object MesinGecko : MesinWeb {
         return s
     }
 
+    /** Dibuka dan dimuat oleh Firefox sendiri. */
+    private fun sesiFirefox(tab: TabWeb): GeckoSession {
+        dimuat += tab.id
+        return sesiBaru(tab)
+    }
+
     private fun sesiTerbuka(tab: TabWeb): GeckoSession {
         val m = mesin()
         val s = sesi[tab.id] ?: sesiBaru(tab)
@@ -195,8 +216,14 @@ object MesinGecko : MesinWeb {
     }
 
     override fun buka(tab: TabWeb, url: String) {
+        dimuat += tab.id
         sesiTerbuka(tab).loadUri(url)
         tandaiAktif(tab)
+    }
+
+    /** Tab dari pemakaian sebelumnya, atau yang berhenti sendiri, dimuat saat pertama dilihat. */
+    private fun pastikanDimuat(tab: TabWeb) {
+        if (tab.url.isNotEmpty() && tab.galat == null && tab.id !in dimuat) buka(tab, tab.url)
     }
 
     /** uBlock perlu tahu tab mana yang sedang dilihat. Sesi tab baru dibuka belakangan oleh Firefox, jadi ini diulang tiap halaman mulai dimuat. */
@@ -211,7 +238,7 @@ object MesinGecko : MesinWeb {
     override fun muatUlang(tab: TabWeb) {
         tab.galat = null
         val s = sesi[tab.id]
-        if (s == null || !s.isOpen) { if (tab.url.isNotEmpty()) buka(tab, tab.url) } else s.reload()
+        if (s == null || !s.isOpen || tab.id !in dimuat) { if (tab.url.isNotEmpty()) buka(tab, tab.url) } else s.reload()
     }
 
     override fun berhenti(tab: TabWeb) { sesi[tab.id]?.stop() }
@@ -221,6 +248,7 @@ object MesinGecko : MesinWeb {
 
     override fun tutup(tab: TabWeb) {
         aksiTab.remove(tab.id)
+        dimuat -= tab.id
         sesi.remove(tab.id)?.close()
         if (tampak === tab) tampak = null
     }
@@ -245,7 +273,7 @@ object MesinGecko : MesinWeb {
         tampak = tab
         if (tab == null) return
         mesin() // disiapkan sejak browser dibuka, supaya uBlock sudah terpasang sebelum halaman pertama
-        if (tab.url.isNotEmpty() && tab.galat == null && sesi[tab.id]?.isOpen != true) buka(tab, tab.url)
+        pastikanDimuat(tab)
         tandaiAktif(tab)
     }
 
@@ -275,15 +303,40 @@ object MesinGecko : MesinWeb {
     @Composable
     override fun Halaman(tab: TabWeb, modifier: Modifier) = AndroidView(
         { GeckoView(it).apply { setAutofillEnabled(false) } }, modifier,
-        onRelease = { it.releaseSession() },
+        onRelease = {
+            it.releaseSession()
+            if (layar === it) layar = null
+        },
         update = { v ->
+            layar = v
             val s = sesiTerbuka(tab)
             if (v.session !== s) {
                 v.releaseSession()
                 v.setSession(s)
             }
+            pastikanDimuat(tab)
         },
     )
+
+    override suspend fun potret(tab: TabWeb): Boolean {
+        val v = layar ?: return false
+        if (tampak !== tab || v.session == null || v.session !== sesi[tab.id]) return false
+        val asli = try {
+            withTimeoutOrNull(1_000) { v.capturePixels().tunggu() }
+        } catch (_: IllegalStateException) {
+            null // belum siap menggambar
+        } ?: return false
+        val b = withContext(Dispatchers.Default) { if (polos(asli)) null else asli.copy(Bitmap.Config.RGB_565, false).also { asli.recycle() } } ?: return false
+        KeadaanBrowser.simpanPotret(tab, b.asImageBitmap())
+        return true
+    }
+
+    /** Satu warna saja: halamannya belum tergambar. */
+    private fun polos(b: Bitmap): Boolean {
+        val awal = b.getPixel(0, 0)
+        for (y in 0 until 40) for (x in 0 until 20) if (b.getPixel(b.width * x / 20, b.height * y / 40) != awal) return false
+        return true
+    }
 
     @Composable
     override fun Perisai(modifier: Modifier) = AndroidView(
@@ -330,6 +383,7 @@ object MesinGecko : MesinWeb {
 
         private fun mati() {
             sesi.remove(tab.id)?.close()
+            dimuat -= tab.id
             aksiTab.remove(tab.id)
             tab.progres = 100
             tab.bisaMundur = false
@@ -350,7 +404,8 @@ object MesinGecko : MesinWeb {
         override fun onLoadRequest(s: GeckoSession, r: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> =
             if (Regex("(?i)(https?|about|blob|data|javascript|moz-extension|view-source):.*", RegexOption.DOT_MATCHES_ALL).matches(r.uri) && !KeadaanBrowser.cegat(tab, r.uri, r.isDirectNavigation)) GeckoResult.allow() else GeckoResult.deny()
 
-        override fun onNewSession(s: GeckoSession, url: String): GeckoResult<GeckoSession> = GeckoResult.fromValue(sesiBaru(KeadaanBrowser.tabAnak(tab)))
+        override fun onNewSession(s: GeckoSession, url: String): GeckoResult<GeckoSession> =
+            GeckoResult.fromValue(sesiFirefox(KeadaanBrowser.tabAnak(tab)))
 
         override fun onLoadError(s: GeckoSession, url: String?, e: WebRequestError): GeckoResult<String>? {
             tab.galat = when (e.code) {
@@ -368,6 +423,7 @@ object MesinGecko : MesinWeb {
 
         override fun onPageStart(s: GeckoSession, url: String) {
             tandaiAktif(tab)
+            KeadaanBrowser.pilihanSandi?.takeIf { it.tab === tab }?.batal?.invoke()
             tab.progres = 5
             tab.diblokir = ""
         }
@@ -375,9 +431,44 @@ object MesinGecko : MesinWeb {
         override fun onPageStop(s: GeckoSession, berhasil: Boolean) {
             tab.progres = 100
             KeadaanBrowser.periksaAkun(tab)
+            Reel.lingkup.launch(Dispatchers.Main) {
+                delay(500)
+                potret(tab)
+            }
         }
         override fun onProgressChange(s: GeckoSession, persen: Int) { tab.progres = persen }
         override fun onSecurityChange(s: GeckoSession, i: GeckoSession.ProgressDelegate.SecurityInformation) { tab.aman = i.isSecure }
+
+        // Sandi.
+
+        /** Penyimpanan ditangani sendiri, jadi Firefox langsung dijawab: pertanyaannya tidak ikut hilang saat halamannya berganti. */
+        override fun onLoginSave(s: GeckoSession, p: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>): GeckoResult<PromptResponse> {
+            p.options.firstOrNull()?.value?.let { e -> KeadaanBrowser.tawarkanSandi(SandiWeb("", e.origin, e.username, e.password, e.formActionOrigin, e.httpRealm)) }
+            return GeckoResult.fromValue(p.dismiss())
+        }
+
+        override fun onLoginSelect(s: GeckoSession, p: PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>): GeckoResult<PromptResponse> {
+            val pilihan = p.options.filter { it.hint and Autocomplete.SelectOption.Hint.GENERATED == 0 && !it.value.password.isNullOrEmpty() }
+            KeadaanBrowser.pilihanSandi?.batal?.invoke()
+            if (pilihan.isEmpty()) return GeckoResult.fromValue(p.dismiss())
+            val hasil = GeckoResult<PromptResponse>()
+            lateinit var q: PilihanSandi
+            var dijawab = false
+            fun selesai(r: PromptResponse?) {
+                if (KeadaanBrowser.pilihanSandi === q) KeadaanBrowser.pilihanSandi = null
+                if (!dijawab && r != null) hasil.complete(r)
+                dijawab = true
+            }
+            q = PilihanSandi(
+                tab, pilihan.map { SandiWeb(it.value.guid.orEmpty(), it.value.origin, it.value.username, it.value.password) },
+                isikan = { i -> if (!dijawab) selesai(p.confirm(pilihan[i])) }, batal = { if (!dijawab) selesai(p.dismiss()) },
+            )
+            p.setDelegate(object : PromptDelegate.PromptInstanceDelegate {
+                override fun onPromptDismiss(p: PromptDelegate.BasePrompt) = selesai(null)
+            })
+            KeadaanBrowser.pilihanSandi = q
+            return hasil
+        }
 
         // Pertanyaan dari halaman.
 

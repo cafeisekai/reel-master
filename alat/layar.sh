@@ -94,6 +94,24 @@ adb shell input swipe 800 "$y" 300 "$y" 250; sleep 3
 for _ in 1 2 3 4; do [ -n "$(letak "localhost:8088/situs")" ] && break; adb shell input keyevent BACK; sleep 3; done; potret 37g-pulang
 adb shell input swipe 540 462 540 462 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
 ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 10; [ -n "$(letak "Setelan uBlock Origin")" ] || { echo "SETELAN UBLOCK TIDAK TERBUKA"; exit 1; }
+# Manajer Sandi: ditawari setelah masuk akun, lalu diisikan dengan satu ketukan.
+buka() { ketuk "Alamat"; sleep 2; adb shell input text "$1"; adb shell input keyevent ENTER; sleep "${2:-8}"; }
+buka localhost:8088/situs/masuk
+web 462; sleep 2; adb shell input text budi; web 733; sleep 2; adb shell input text rahasia-tiruan-9; potret 39c-masuk 1; adb shell input keyevent ENTER
+potret 39d-simpan-sandi 6; [ -n "$(letak "Simpan sandi untuk localhost?")" ] || { echo "SANDI TIDAK DITAWARKAN"; exit 1; }
+ketuk "Simpan"; sleep 3; buka localhost:8088/situs/masuk
+web 733; potret 39e-isi-sandi 4; ketuk "budi"; sleep 2; potret 39f-terisi 1; web 733; sleep 1; adb shell input keyevent ENTER; sleep 6
+[ "$(grep -c "^MASUK nama=budi&sandi=rahasia-tiruan-9$" catatan/server-tiruan.log)" = 2 ] || { echo "SANDI TIDAK TERISI"; grep "^MASUK" catatan/server-tiruan.log || true; exit 1; }
+[ -z "$(letak "Simpan sandi untuk localhost?")$(letak "Perbarui sandi untuk localhost?")" ] || { echo "SANDI YANG SAMA DITANYA LAGI"; exit 1; }
+ketuk "Menu browser"; sleep 1; ketuk "Manajer Sandi"; potret 39g-manajer-sandi 4; [ -n "$(letak "budi")" ] || { echo "SANDI TIDAK ADA DI MANAJER"; exit 1; }
+adb shell input keyevent BACK; sleep 4
+# Geser pelan: kedua halaman terlihat, lalu tab sebelah tampil.
+xy=$(letak "Muat ulang"); y=${xy#* }; adb shell input swipe 200 "$y" 900 "$y" 4000 & sleep 2; adb exec-out screencap -p > "$O/39h-sedang-digeser.png"; wait $!; potret 39i-setelah-digeser 0; potret 39j-tab-sebelah 3
+adb shell input swipe 900 200 200 200 300; sleep 3
+# Aplikasi ditutup saat tab masih membuka halaman: isinya harus tampil lagi, bukan layar hitam.
+[ -n "$(letak "Iklan diblokir")" ] || { echo "GESER DARI BILAH ALAMAT TIDAK JALAN"; adb exec-out screencap -p > "$O/hilang.png"; exit 1; }
+adb shell am force-stop $P; sleep 2; adb shell am start -W -n $UTAMA; sleep 6; ketuk "Remoter"; sleep 3; ketuk "Browser"; potret 39k-dibuka-lagi 15
+[ -n "$(letak "Iklan diblokir")" ] || { echo "TAB LAMA KOSONG SETELAH APLIKASI DIBUKA LAGI"; exit 1; }
 ketuk "Tutup browser"; sleep 2
 ketuk "Termux"; potret 04-termux
 ketuk "VPS"; potret 05-vps 7
@@ -144,6 +162,7 @@ adb shell input keyevent HOME; sleep 2; adb shell am start -W -n $UTAMA; potret 
 # Kunci Admin dan cookie tidak boleh muncul di log.
 adb logcat -d > catatan/logcat.txt
 if grep -q "kue-tiruan-" catatan/logcat.txt; then echo "COOKIE BOCOR DI LOG"; grep -n "kue-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
+if grep -q "rahasia-tiruan-" catatan/logcat.txt; then echo "SANDI BOCOR DI LOG"; grep -n "rahasia-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
 if grep -q "kunci-tiruan-" catatan/logcat.txt; then echo "KUNCI BOCOR DI LOG"; grep -n "kunci-tiruan-" catatan/logcat.txt | cut -c1-160 | head; exit 1; fi
 if grep -E "ANR in $P|FATAL EXCEPTION" catatan/logcat.txt; then grep -A25 "FATAL EXCEPTION" catatan/logcat.txt | head -60; exit 1; fi
 # Uji bawaan KArchiver di perangkat.
