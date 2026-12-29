@@ -109,7 +109,7 @@ adb shell input keyevent BACK; sleep 4
 xy=$(letak "Muat ulang"); y=${xy#* }; adb shell input swipe 200 "$y" 900 "$y" 4000 & sleep 2; adb exec-out screencap -p > "$O/39h-sedang-digeser.png"; wait $!; potret 39i-setelah-digeser 0; potret 39j-tab-sebelah 3
 adb shell input swipe 900 200 200 200 300; sleep 3
 # Aplikasi ditutup saat tab masih membuka halaman: isinya harus tampil lagi, bukan layar hitam.
-[ -n "$(letak "Iklan diblokir")" ] || { echo "GESER DARI BILAH ALAMAT TIDAK JALAN"; adb exec-out screencap -p > "$O/hilang.png"; exit 1; }
+[ -n "$(letak "localhost:8088/situs/selamat")" ] || { echo "GESER DARI BILAH ALAMAT TIDAK JALAN"; adb exec-out screencap -p > "$O/hilang.png"; exit 1; }
 adb shell am force-stop $P; sleep 2; adb shell am start -W -n $UTAMA; sleep 6; ketuk "Remoter"; sleep 3; ketuk "Browser"; potret 39k-dibuka-lagi 15
 [ -n "$(letak "Iklan diblokir")" ] || { echo "TAB LAMA KOSONG SETELAH APLIKASI DIBUKA LAGI"; exit 1; }
 ketuk "Tutup browser"; sleep 2

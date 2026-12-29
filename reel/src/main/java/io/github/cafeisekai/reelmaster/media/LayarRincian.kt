@@ -84,7 +84,7 @@ fun LayarRincian(vm: MediaVm) {
                 Keterangan("${db.media.size} media di ${db.media.values.mapTo(HashSet()) { it.item }.size} item Archive")
                 Batang(listOf(WARNA_VIDEO to pVideo.byte, WARNA_GAMBAR to pGambar.byte, WARNA_TAMPILAN to (poster?.byte ?: 0) + (thumbnail?.byte ?: 0)), total, 12)
                 BarisJenis("Video", WARNA_VIDEO, pVideo, total, "durasi ${teksLama(video.sumOf { it.durasiMs } / 1000)}")
-                BarisJenis("Gambar", WARNA_GAMBAR, pGambar, total, "${gambar.count { it.bergerak }} di antaranya bergerak")
+                BarisJenis("Gambar", WARNA_GAMBAR, pGambar, total, gambar.count { it.bergerak }.takeIf { it > 0 }?.let { "$it di antaranya bergerak" })
                 if (poster != null && thumbnail != null) {
                     BarisJenis("Poster", WARNA_TAMPILAN, poster, total, null)
                     BarisJenis("Thumbnail", WARNA_TAMPILAN, thumbnail, total, null)
