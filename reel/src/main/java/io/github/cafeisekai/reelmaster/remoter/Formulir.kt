@@ -188,7 +188,14 @@ data class Pratinjau(val untuk: String, val berkas: List<NamaBaru>, val bentrok:
 
 /** Pilihan untuk kiriman yang berisi foto dan video sekaligus. */
 enum class Kelompokkan(val teks: String) { PISAH("Pisah per jenis"), CAMPUR("Satu playlist campuran"), JANGAN("Jangan dikelompokkan") }
-data class Contoh(val sibuk: Boolean = false, val gambar: ImageBitmap? = null, val fontHilang: List<String> = emptyList(), val galat: String? = null)
+data class Contoh(val sibuk: Boolean = false, val gambar: ImageBitmap? = null, val fontHilang: List<String> = emptyList(), val fontTerbuka: List<String> = emptyList(), val galat: String? = null)
+
+/** "Arial (memakai Arimo)", atau namanya saja bila sama. Mesin lama tidak mengirimnya. */
+private fun fontTerbuka(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }.map {
+    val nama = it.optString("nama")
+    val font = it.optString("font")
+    if (nama.equals(font, ignoreCase = true)) nama else "$nama (memakai $font)"
+}
 
 private val DIMENSI = listOf("2D", "3D", "Real")
 
@@ -490,7 +497,7 @@ internal class KeadaanFormulir(val id: Int) {
                 val r = Reel.jaringan.vps("/api/jobs/$id/frame", badan)
                 val data = Base64.decode(r.getString("image").substringAfter(','), Base64.DEFAULT)
                 val gambar = BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap()
-                Contoh(gambar = gambar, fontHilang = r.optJSONArray("missing_fonts").teks(), galat = if (gambar == null) "Gambar contoh rusak" else null)
+                Contoh(gambar = gambar, fontHilang = r.optJSONArray("missing_fonts").teks(), fontTerbuka = fontTerbuka(r.optJSONArray("open_fonts")), galat = if (gambar == null) "Gambar contoh rusak" else null)
             } catch (e: IOException) {
                 Contoh(galat = jelaskan(e))
             } catch (_: Exception) {
@@ -879,6 +886,7 @@ private fun KartuVideo(f: KeadaanFormulir, v: BerkasForm) = Kartu {
         Text(if (c?.sibuk == true) "Membuat contoh…" else "Lihat contoh frame")
     }
     c?.gambar?.let { Image(it, "Contoh frame ${v.path}", Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height)) }
-    if (!c?.fontHilang.isNullOrEmpty()) Keterangan("Font tidak ada, diganti Noto: ${c.fontHilang.joinToString()}", salah = true)
+    if (!c?.fontTerbuka.isNullOrEmpty()) Keterangan("Font tidak ikut di MKV, diambil dari Google Fonts: ${c.fontTerbuka.joinToString()}")
+    if (!c?.fontHilang.isNullOrEmpty()) Keterangan("Font tidak ada di MKV maupun Google Fonts, diganti Noto Sans: ${c.fontHilang.joinToString()}", salah = true)
     c?.galat?.let { Keterangan(it, salah = true) }
 }

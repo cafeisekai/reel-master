@@ -215,7 +215,7 @@ class UjiPotret : ServerUji() {
                 m.jalur == "/api/jobs/14/names" -> balas(
                     """{"files":[{"path":"Koleksi/pantai pagi.mkv","name":"pantai pagi.mp4"},{"path":"Koleksi/sampul.jpg","name":"sampul.jpg"}],"clash":["sampul.jpg"]}""",
                 )
-                m.jalur == "/api/jobs/14/frame" -> balas(JSONObject().put("image", gambar).put("missing_fonts", JSONArray().put("Arial Rounded")).toString())
+                m.jalur == "/api/jobs/14/frame" -> balas(JSONObject().put("image", gambar).put("missing_fonts", JSONArray().put("Arial Rounded")).put("open_fonts", JSONArray("""[{"nama":"Arial","font":"Arimo"},{"nama":"Open Sans","font":"Open Sans"}]""")).toString())
                 m.jalur == "/v1/sync" -> balas(
                     """{"items":[{"t":"folder","id":"f1","parent_id":"","name":"Perjalanan"},{"t":"label","id":"l1","type":"country","name":"Indonesia"},
                     {"t":"label","id":"l2","type":"tag","name":"pantai"},{"t":"label","id":"l3","type":"tag","name":"liburan"}],"next":{"rev":1,"id":""},"more":false}""",

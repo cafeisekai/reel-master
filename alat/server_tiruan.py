@@ -38,6 +38,10 @@ SITUS = """<!doctype html><html lang="id"><meta charset="utf-8"><meta name="view
 <p id="p" style="margin:16px"></p><script src="https://a.exoclick.com/ads.js" onload="p.textContent='IKLAN TERMUAT'" onerror="p.textContent='Iklan diblokir'"></script></html>""".encode()
 
 
+MASUK = SITUS.split(b"<a href", 1)[0].replace(b"a,select{", b"a,select,input,button{box-sizing:border-box;border:0;") + b"""<form method="post" action="/situs/selamat">
+<input name="nama" autocomplete="username" style="width:calc(100% - 32px)"><input name="sandi" type="password" autocomplete="current-password" style="width:calc(100% - 32px)"><button style="width:calc(100% - 32px)">Masuk</button></form></html>"""
+
+
 def job(i, stage, status, note, batch=None, files=(), **k):
     return {"id": i, "stage": stage, "status": status, "note": note, "batch": batch, "size": 734_003_200, "src": [f"https://contoh.com/berkas-{i}.mp4"],
             "timer": False, "files": [{"name": n, "state": s} for n, s in files], "opsi": {"alat": "otomatis", "preset": None, "hardsub": None}, **k}
@@ -74,6 +78,11 @@ VPS = {
         {"nama": "j9", "job": 9, "ukuran": 8_100_000_000, "asal": "senja-2026", "status": "jalan", "stage": "unduh", "bisa_hapus": False, "alasan": "Job sedang jalan"},
         {"nama": "j6", "job": 6, "ukuran": 1_200_000_000, "asal": "hutan-lumut", "status": "gagal", "stage": "unduh", "bisa_hapus": True, "alasan": ""},
         {"nama": "j2", "job": None, "ukuran": 100_000_000, "asal": "", "status": "tanpa_job", "stage": "", "bisa_hapus": True, "alasan": ""}]},
+    "/api/rincian": lambda: {"berjalan": False, "selesai": 5, "total": 5, "galat": None, "waktu": int(time.time()) - 3600, "gagal": [],
+        "akun": [{"id": "a1", "last4": "k3Pq", "urutan": 1, "item": 4, "video": {"n": 6, "byte": 6_400_000_000}, "gambar": {"n": 3, "byte": 41_000_000}, "poster": {"n": 9, "byte": 1_100_000}, "thumbnail": {"n": 9, "byte": 60_000},
+                  "lepas": {"n": 2, "byte": 70_000_000}, "sementara": {"n": 3, "byte": 900_000_000}, "sistem": {"n": 12, "byte": 90_000}},
+                 {"id": "a2", "last4": "9sZt", "urutan": 2, "item": 0}],
+        "lepas": [{"item": "contoh-item", "file": "012.mp4", "byte": 61_000_000}]},
     "/api/accounts": lambda: {"blocked": None, "accounts": [{"id": "a1", "name": "akun-utama", "last4": "k3Pq"}, {"id": "a2", "name": "akun-cadangan", "last4": "9sZt"}]},
     "/api/sources": lambda: {"sources": [{"id": "s1", "name": "Contoh", "domain": "contoh.com", "tool": "aria2", "connections": 8, "headers": ["Referer"], "cookie": True}]},
     "/api/profiles": lambda: {"profiles": [{"dim": p["id"], "crf": p["crf"], "mbr": p["mbr"], "default": True} for p in PRESET]},
@@ -115,9 +124,10 @@ class Tangani(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Set-Cookie", "sesi=kue-tiruan-77; HttpOnly; Path=/")
-            self.send_header("Content-Length", str(len(SITUS)))
+            isi = MASUK if j == "/situs/masuk" else SITUS
+            self.send_header("Content-Length", str(len(isi)))
             self.end_headers()
-            return self.wfile.write(SITUS)
+            return self.wfile.write(isi)
         if j in ("/unduhan/7", "/unduhan/8"):
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
@@ -156,8 +166,12 @@ class Tangani(BaseHTTPRequestHandler):
         return self.kirim(200, VPS[j]()) if j in VPS else self.kirim(404, {"detail": "Not Found"})
 
     def do_POST(self):
-        badan = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"null")
+        mentah = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         j = urlsplit(self.path).path
+        if j == "/situs/selamat":
+            print("MASUK", mentah.decode(), flush=True)
+            return self.do_GET()
+        badan = json.loads(mentah or b"null")
         if not self.sah():
             return self.kirim(401, {"error": "Kunci salah", "detail": "Kunci salah"})
         if j in ("/v1/creator", "/v1/labels"):

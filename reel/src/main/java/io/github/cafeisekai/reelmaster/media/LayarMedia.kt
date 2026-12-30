@@ -108,6 +108,7 @@ fun LayarMedia(saatPilihLokasi: () -> Unit) {
             tempat is Tempat.UbahPemeran -> UbahPemeran(vm, tempat.isian)
             tempat is Tempat.Potong -> PotongFoto(vm, tempat)
             tempat is Tempat.UrutPlaylist -> UrutPlaylist(vm, tempat.seri)
+            tempat == Tempat.Rincian -> LayarRincian(vm)
             // Penampil menutup daftar; daftar tidak digambar di belakangnya.
             penampil -> Penampil(vm, isi.media)
             else -> Daftar(vm, isi, saatPilihLokasi)
@@ -154,6 +155,7 @@ private fun Daftar(vm: MediaVm, isi: Isi, saatPilihLokasi: () -> Unit) {
         },
         saatJudul = if (folder == null && !kreatorSaja) saatPilihLokasi else null,
         aksi = {
+            TombolIkon(R.drawable.lucide_hard_drive, "Rincian Storage") { vm.tempat = Tempat.Rincian }
             TombolIkon(R.drawable.lucide_sliders_horizontal, "Urutkan dan saring", titik = vm.saring.aktif) { vm.buka(Jendela.Saringan) }
             MenuTitik(vm, ::pilihSemua, isi.media.isNotEmpty())
         },

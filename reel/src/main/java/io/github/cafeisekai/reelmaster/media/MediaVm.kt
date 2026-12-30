@@ -74,6 +74,7 @@ sealed interface Tempat {
     /** Tag Manager: tag dan negara. */
     data object Tag : Tempat
     data class UrutPlaylist(val seri: String) : Tempat
+    data object Rincian : Tempat
     data class UbahPemeran(val isian: IsianPemeran) : Tempat
     /** [kembali] = layar sebelum dan sesudah memotong. */
     data class Potong(val id: Int, val gambar: Bitmap, val kembali: Tempat = Kreator) : Tempat
@@ -109,6 +110,7 @@ class MediaVm : ViewModel() {
     var tonton by mutableStateOf<String?>(null)
 
     var tempat by mutableStateOf<Tempat>(Tempat.Daftar)
+    val rincian = KeadaanRincian(viewModelScope)
     /** Daftar media dibuka dari Kreator Manager: tombol kembali ke sana. */
     var dariKreator by mutableStateOf(false)
     /** Layar yang dituju tombol kembali itu. */
@@ -202,6 +204,15 @@ class MediaVm : ViewModel() {
     fun bukaFolder(id: String) {
         folder = id
         cari = ""
+    }
+
+    /** Buka satu media di foldernya. */
+    fun lihat(m: Media) {
+        saring = Saring()
+        dariKreator = false
+        bukaFolder(m.folder)
+        tempat = Tempat.Daftar
+        tonton = m.id
     }
 
     fun tekanPilihFolder(id: String) {

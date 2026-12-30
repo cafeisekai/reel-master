@@ -3,17 +3,12 @@ package io.github.cafeisekai.reelmaster.pengaturan
 /** "Yang baru" versi terpasang. Sama dengan butir di docs/rilis/v<versi>.md; ubah keduanya bersamaan. */
 object Catatan {
     val YANG_BARU = listOf(
-        "Potong lalu tempel media dan folder: pilih, buka folder tujuan, ketuk Tempel",
-        "Urutkan isi playlist yang sudah ada langsung di Media, dengan menyeret atau memilih nomor",
-        "Pilihan label menyempit mengikuti ketikan, di Media dan di formulir, supaya tidak ada label ganda",
-        "Dari browser, formulir bisa langsung diisi begitu link masuk antrean",
-        "Masuk akun Terabox, UC, atau Pixeldrain sekali di browser, cookienya tersambung sendiri ke VPS",
-        "Geser bilah bawah browser untuk pindah tab",
-        "Browser di Remoter: mesin Firefox dengan uBlock Origin yang sudah terpasang",
-        "Tombol download di situs ditangkap dan dikirim ke Remoter, tanpa mengunduh ke HP",
-        "Cookie situs bisa ikut dikirim, jadi file yang butuh masuk akun tetap bisa diunduh VPS",
-        "Tekan lama link, gambar, atau video untuk mengirimnya; beberapa link bisa dikumpulkan jadi satu job",
-        "Buang file dari daftar: pilih file mana yang diolah, langsung di formulir setelah job diunduh",
-        "File yang isinya sama ditandai otomatis, dan satu ketukan menyisakan satu saja",
+        "Pindah tab di browser kini halus: halamannya ikut jari, dan tab di sebelahnya langsung terlihat. Bisa dari bilah alamat atau bilah bawah",
+        "Tab dari pemakaian sebelumnya tidak lagi hitam saat aplikasi dibuka kembali",
+        "Manajer Sandi di menu browser: simpan saat masuk akun, isi dengan satu ketukan, terkunci sidik jari",
+        "Rincian Storage di Media, tombolnya di sebelah filter: total, per jenis, per akun Archive, per folder, per kreator, dan per bulan",
+        "Poster, thumbnail, dan file di Archive yang tidak tampil di ReelOFF ikut dihitung",
+        "Subtitle memakai font yang tertanam di MKV, lalu dicari di Google Fonts, dan baru memakai Noto Sans bila tidak ada",
+        "Contoh frame menyebut font mana yang diambil dari Google Fonts dan mana yang diganti Noto Sans",
     )
 }

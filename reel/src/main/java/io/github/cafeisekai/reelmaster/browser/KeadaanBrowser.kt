@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.edit
 import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.remoter.KeadaanRemoter
@@ -19,6 +20,7 @@ import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -52,11 +54,16 @@ class TabWeb(val id: Int, url: String = "") {
     /** Layanan berbagi yang halamannya memang mau dibuka di tab ini, jadi tidak ditawarkan ke Remoter lagi. */
     var dibuka: String? = null
 
+    /** Gambar halaman terakhir terlihat, untuk peralihan antartab. Hanya di RAM. */
+    var potret by mutableStateOf<ImageBitmap?>(null)
+
     val nama get() = judul.ifBlank { url.ifBlank { "Tab baru" } }
 }
 
 private const val TUNGGU_TAB = 2500L
 private const val TUNGGU_AKUN = 1500L
+/** Gambar halaman disimpan untuk tab sejauh ini dari yang aktif; satu gambar sekitar 6 MB. */
+private const val JANGKAUAN_POTRET = 3
 
 /** Mesin browser. Dipisah supaya layarnya bisa diuji tanpa Firefox. */
 interface MesinWeb {
@@ -70,6 +77,8 @@ interface MesinWeb {
     fun keluarLayarPenuh(tab: TabWeb)
     /** Tab yang sedang terlihat; null = layar browser ditutup. */
     fun tampilkan(tab: TabWeb?)
+    /** Ambil gambar [tab] yang sedang terlihat ke [TabWeb.potret]. False = isinya belum tergambar. */
+    suspend fun potret(tab: TabWeb): Boolean
     /** Jendela kecil uBlock Origin untuk tab ini. */
     fun bukaPerisai(tab: TabWeb)
     fun setelanPerisai()
@@ -175,8 +184,13 @@ object KeadaanBrowser {
     /** Ditawarkan lagi begitu pemakai selesai masuk akun. */
     private var tungguAkun: Tangkapan? = null
     private var tugasAkun: Job? = null
-    /** Judul tab yang baru saja digeser, sebentar saja. */
-    var petunjukTab by mutableStateOf<String?>(null)
+    /** Tab yang masih ditutupi gambarnya sampai Firefox selesai menggambar halamannya. */
+    var sampul by mutableStateOf<TabWeb?>(null)
+    /** Bilah alamat sedang diisi. */
+    var mengetik by mutableStateOf(false)
+    var manajerSandi by mutableStateOf(false)
+    var tawaranSandi by mutableStateOf<TawaranSandi?>(null)
+    var pilihanSandi by mutableStateOf<PilihanSandi?>(null)
     val tanya = mutableStateListOf<Pertanyaan>()
     var favorit by mutableStateOf<List<Favorit>>(emptyList())
     var pesan = SnackbarHostState()
@@ -236,6 +250,7 @@ object KeadaanBrowser {
 
     /** Dipanggil mesin saat halaman di [t] berganti. */
     fun sampai(t: TabWeb, url: String) {
+        if (t.halaman != url) t.potret = null
         t.url = url
         t.halaman = url
         t.galat = null
@@ -284,17 +299,18 @@ object KeadaanBrowser {
         }
     }
 
-    /** Tab di kiri (-1) atau kanan (1) yang sedang tampil. False bila sudah di ujung. */
-    fun geserTab(arah: Int): Boolean {
-        val tampak = tabs.filter { !it.menunggu }
-        val i = tampak.indexOf(aktif) + arah
-        val t = tampak.getOrNull(i) ?: return false
-        pilih(t)
-        petunjukTab = "${i + 1}/${tampak.size} · ${t.nama}"
-        return true
+    /** Tab di kiri (-1) atau kanan (1) yang sedang tampil, atau null di ujung. */
+    fun sebelah(arah: Int): TabWeb? = tabs.filter { !it.menunggu }.let { it.getOrNull(it.indexOf(aktif) + arah) }
+
+    fun simpanPotret(t: TabWeb, gambar: ImageBitmap) {
+        t.potret = gambar
+        val i = tabs.indexOf(aktif)
+        tabs.forEachIndexed { j, lain -> if (abs(j - i) > JANGKAUAN_POTRET) lain.potret = null }
     }
 
-    fun pilih(t: TabWeb) {
+    /** [digeser] = halamannya sudah terlihat di samping, jadi ditutupi gambarnya sampai siap walau gambarnya belum ada. */
+    fun pilih(t: TabWeb, digeser: Boolean = false) {
+        if (t !== aktif) sampul = t.takeIf { digeser || it.potret != null }
         t.menunggu = false
         aktif = t
         daftarTab = false
@@ -304,6 +320,7 @@ object KeadaanBrowser {
     fun tutup(t: TabWeb) {
         val i = tabs.indexOf(t)
         if (i < 0) return
+        pilihanSandi?.takeIf { it.tab === t }?.batal?.invoke()
         mesin.tutup(t)
         tabs.removeAt(i)
         if (aktif === t) aktif = t.induk?.takeIf { it in tabs } ?: tabs.getOrNull(i - 1) ?: tabs.firstOrNull() ?: tabBaru()
@@ -329,6 +346,13 @@ object KeadaanBrowser {
             else -> return false
         }
         return true
+    }
+
+    // ---------- sandi ----------
+
+    /** Firefox melihat pemakai masuk akun. */
+    fun tawarkanSandi(s: SandiWeb) {
+        SimpananSandi.tawaran(s)?.let { tawaranSandi = it }
     }
 
     // ---------- favorit ----------
@@ -470,7 +494,12 @@ object KeadaanBrowser {
         statusAkun = null
         tungguAkun = null
         tugasAkun?.cancel()
-        petunjukTab = null
+        sampul = null
+        mengetik = false
+        manajerSandi = false
+        tawaranSandi = null
+        pilihanSandi = null
+        SimpananSandi.lupakanIngatan()
         tanya.clear()
         favorit = emptyList()
         pesan = SnackbarHostState()

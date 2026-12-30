@@ -7,12 +7,23 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,7 +79,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -100,7 +110,6 @@ import io.github.cafeisekai.reelmaster.ui.SusunanKartu
 import io.github.cafeisekai.reelmaster.ui.TombolIkon
 import io.github.cafeisekai.reelmaster.ui.teksUkuran
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 
 /** Browser di dalam Remoter. [saatTutup] = kembali ke antrean; tab tetap terbuka. */
 @Composable
@@ -108,6 +117,7 @@ internal fun LayarBrowser(saatTutup: () -> Unit) {
     val k = KeadaanBrowser
     LayarPenuh()
     LaunchedEffect(Unit) { k.mulai() }
+    if (k.manajerSandi) return LayarManajerSandi { k.manajerSandi = false }
     val tab = k.aktif ?: return
     LifecycleStartEffect(tab) {
         k.mesin.tampilkan(tab)
@@ -117,37 +127,86 @@ internal fun LayarBrowser(saatTutup: () -> Unit) {
     BilahSistem(k.layarPenuh)
 
     val penuh = k.layarPenuh
+    val lingkup = rememberCoroutineScope()
+    val g = remember { GeserTab(lingkup) }
+    var tinggiAlamat by remember { mutableIntStateOf(0) }
+    val sela = with(LocalDensity.current) { 12.dp.toPx() }
     // Surface, bukan sekadar latar: warna ikon dan teks mengikuti temanya.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) { Column(if (penuh) Modifier else Modifier.statusBarsPadding().imePadding()) {
-        if (!penuh) BilahAlamat(tab, saatTutup)
-        Box(Modifier.weight(1f).fillMaxWidth().then(if (penuh) Modifier else Modifier.clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)))) {
-            val galat = tab.galat
-            when {
-                tab.url.isEmpty() && !tab.anak -> HalamanAwal()
-                galat != null -> Surface(Modifier.fillMaxSize()) { Kosong(R.drawable.lucide_wifi_off, "Halaman tidak terbuka", galat, tombol = "Coba lagi") { k.mesin.muatUlang(tab) } }
-                else -> k.mesin.Halaman(tab, Modifier.fillMaxSize())
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { g.langkah = it.width + sela }
+                .geserPindahTab(g) { it.y < tinggiAlamat && !k.mengetik && !k.layarPenuh },
+        ) {
+            // Bilah alamat ikut bergerak bersama halamannya, seperti Firefox.
+            Column(Modifier.graphicsLayer { translationX = g.geser }) {
+                if (!penuh) Box(Modifier.onSizeChanged { tinggiAlamat = it.height }) { BilahAlamat(tab, saatTutup) }
+                Box(Modifier.weight(1f).fillMaxWidth().then(if (penuh) Modifier else Modifier.clip(SUDUT))) {
+                    IsiTab(tab, hidup = true)
+                    if (g.pakaiPotret && tab.punyaHalaman) Pratinjau(tab)
+                    if (k.sampul === tab && tab.punyaHalaman) Sampul(tab)
+                    if (!penuh && tab.progres < 100) LinearProgressIndicator({ tab.progres / 100f }, Modifier.fillMaxWidth().align(Alignment.TopCenter), drawStopIndicator = {})
+                }
             }
-            if (!penuh && tab.progres < 100) LinearProgressIndicator({ tab.progres / 100f }, Modifier.fillMaxWidth().align(Alignment.TopCenter), drawStopIndicator = {})
-            if (!penuh) k.petunjukTab?.let { teks ->
-                LaunchedEffect(teks, tab) { delay(1500); k.petunjukTab = null }
-                Surface(Modifier.align(Alignment.BottomCenter).padding(16.dp), shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
-                    Text(teks, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            g.sebelah?.let { t ->
+                Column(Modifier.graphicsLayer { translationX = g.geser + if (g.geser < 0) g.langkah else -g.langkah }.clearAndSetSemantics { }) {
+                    BilahAlamat(t) {}
+                    Box(Modifier.weight(1f).fillMaxWidth().clip(SUDUT)) { IsiTab(t, hidup = false) }
                 }
             }
             SnackbarHost(k.pesan, Modifier.align(Alignment.BottomCenter))
         }
         if (!penuh) {
+            k.pilihanSandi?.takeIf { it.tab === tab }?.let { BilahSandi(it) }
             if (k.terkumpul.isNotEmpty()) BilahTerkumpul()
-            BilahBawah(tab)
+            BilahBawah(tab, Modifier.geserPindahTab(g))
         }
     } }
 
+    k.tawaranSandi?.let { LembarTawaranSandi(it) }
     k.tangkapan?.let { LembarTangkapan(it) }
     k.tekanan?.let { LembarTekanan(it) }
     if (k.lihatTerkumpul) LembarTerkumpul()
     if (k.daftarTab) LembarTab()
     if (k.perisai) Lembar("uBlock Origin", { k.perisai = false }) { k.mesin.Perisai(Modifier.fillMaxWidth().height(440.dp)) }
     k.tanya.firstOrNull()?.let { DialogTanya(it) }
+}
+
+private val SUDUT = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+private val TabWeb.punyaHalaman get() = url.isNotEmpty() && galat == null
+
+/** Isi satu tab. Hanya satu tab yang [hidup]; tetangganya memakai gambar halaman terakhirnya. */
+@Composable
+private fun IsiTab(tab: TabWeb, hidup: Boolean) {
+    val k = KeadaanBrowser
+    val galat = tab.galat
+    when {
+        tab.url.isEmpty() && !tab.anak -> HalamanAwal()
+        galat != null -> Surface(Modifier.fillMaxSize()) { Kosong(R.drawable.lucide_wifi_off, "Halaman tidak terbuka", galat, tombol = "Coba lagi") { k.mesin.muatUlang(tab) } }
+        hidup -> k.mesin.Halaman(tab, Modifier.fillMaxSize())
+        else -> Pratinjau(tab)
+    }
+}
+
+@Composable
+private fun Pratinjau(tab: TabWeb, modifier: Modifier = Modifier) {
+    val gambar = tab.potret
+    // Tab dari pemakaian sebelumnya belum punya gambar.
+    if (gambar == null) Surface(modifier.fillMaxSize()) { Kosong(R.drawable.lucide_globe, tab.nama, situs(tab.url)) }
+    else Image(gambar, null, modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), alignment = Alignment.TopCenter, contentScale = ContentScale.FillWidth)
+}
+
+/** Menutupi halaman yang baru dipilih dengan gambarnya sampai Firefox selesai menggambar, lalu memudar. */
+@Composable
+private fun Sampul(tab: TabWeb) {
+    val k = KeadaanBrowser
+    val pudar = remember(tab) { Animatable(1f) }
+    LaunchedEffect(tab) {
+        withTimeoutOrNull(1500) { while (!k.mesin.potret(tab)) delay(80) }
+        delay(60)
+        pudar.animateTo(0f, tween(160))
+        if (k.sampul === tab) k.sampul = null
+    }
+    Pratinjau(tab, Modifier.graphicsLayer { alpha = pudar.value })
 }
 
 /** Video layar penuh menyembunyikan bilah status dan navigasi. */
@@ -187,13 +246,14 @@ private fun BilahAlamat(tab: TabWeb, saatTutup: () -> Unit) {
                     { Text("Mode desktop") }, pilih { tab.desktop = !tab.desktop; k.mesin.modeDesktop(tab) }, leadingIcon = { Ikon(R.drawable.lucide_monitor, null) },
                     trailingIcon = { if (tab.desktop) Ikon(R.drawable.lucide_check, "Nyala") },
                 )
+                DropdownMenuItem({ Text("Manajer Sandi") }, pilih { k.manajerSandi = true }, leadingIcon = { Ikon(R.drawable.lucide_key_round, null) })
                 DropdownMenuItem({ Text("Pengaturan uBlock Origin") }, pilih { k.mesin.setelanPerisai() }, enabled = k.perisaiSiap, leadingIcon = { Ikon(R.drawable.lucide_shield, null) })
                 DropdownMenuItem({ Text("Hapus data browser") }, pilih { hapus = true }, leadingIcon = { Ikon(R.drawable.lucide_trash_2, null) })
             }
         }
     }
     if (hapus) DialogYakin(
-        "Hapus data browser?", "Cookie, cache, dan semua tab dihapus, jadi kamu keluar dari semua situs. Favorit tetap ada.", "Hapus", bahaya = true, saatTutup = { hapus = false },
+        "Hapus data browser?", "Cookie, cache, dan semua tab dihapus, jadi kamu keluar dari semua situs. Favorit dan isi Manajer Sandi tetap ada.", "Hapus", bahaya = true, saatTutup = { hapus = false },
     ) { hapus = false; k.hapusData() }
 }
 
@@ -202,13 +262,22 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
     val fokus = LocalFocusManager.current
     var mengetik by remember(tab) { mutableStateOf(false) }
     var isi by remember(tab) { mutableStateOf(TextFieldValue()) }
+    DisposableEffect(Unit) { onDispose { KeadaanBrowser.mengetik = false } }
     val gaya = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface)
     val ekstensi = tab.url.startsWith("moz-extension://")
     val tampil = if (ekstensi) "Setelan uBlock Origin" else tab.url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+    LaunchedEffect(mengetik) {
+        // Ketukan yang memberi fokus juga menaruh kursor sesudahnya, di teks yang tadinya tampil.
+        // Alamat lama diblok lagi supaya ketikan menggantikannya.
+        if (!mengetik) return@LaunchedEffect
+        delay(100)
+        if (isi.text == tab.url || isi.text == tampil) isi = TextFieldValue(tab.url, TextRange(0, tab.url.length))
+    }
     BasicTextField(
         if (mengetik) isi else TextFieldValue(tampil), { isi = it },
         modifier.semantics { contentDescription = "Alamat" }.onFocusChanged {
             if (it.isFocused && !mengetik) isi = TextFieldValue(tab.url, TextRange(0, tab.url.length))
+            KeadaanBrowser.mengetik = it.isFocused
             mengetik = it.isFocused
         },
         textStyle = gaya, singleLine = true, cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -242,17 +311,7 @@ private fun IsianAlamat(tab: TabWeb, modifier: Modifier) {
 
 /** Sama dengan bilah utama Reel Master: ikon di atas nama. */
 @Composable
-private fun BilahBawah(tab: TabWeb) = NavigationBar(
-    // Geser ke samping untuk pindah tab, searah dengan gerakan jari.
-    Modifier.pointerInput(Unit) {
-        var jarak = 0f
-        detectHorizontalDragGestures({ jarak = 0f }, { if (abs(jarak) > 56.dp.toPx()) KeadaanBrowser.geserTab(if (jarak < 0) 1 else -1) }) { ubah, x ->
-            ubah.consume()
-            jarak += x
-        }
-    },
-    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-) {
+private fun BilahBawah(tab: TabWeb, modifier: Modifier) = NavigationBar(modifier, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
     val k = KeadaanBrowser
     val memuat = tab.progres < 100
     Tindakan(R.drawable.lucide_arrow_left, "Mundur", aktif = tab.bisaMundur) { k.mesin.mundur(tab) }
@@ -437,7 +496,7 @@ private fun salin(konteks: Context, teks: String) {
 private fun LembarTab() {
     val k = KeadaanBrowser
     Lembar("Tab", { k.daftarTab = false }) {
-        if (k.tabs.size > 1) Keterangan("Geser bilah bawah ke kiri atau kanan untuk pindah tab.", modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
+        if (k.tabs.size > 1) Keterangan("Geser bilah alamat atau bilah bawah ke samping untuk pindah tab.", modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp))
         LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             items(k.tabs.size, key = { k.tabs[it].id }) { i ->
                 val t = k.tabs[i]

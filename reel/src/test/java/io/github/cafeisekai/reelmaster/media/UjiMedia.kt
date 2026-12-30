@@ -73,6 +73,10 @@ class UjiMedia : UjiLayar() {
 
     /** Isian playlist tiap media contoh; bawaannya tidak ada. */
     private var seri = mapOf<Int, String>()
+    private var ukuran = 1_500_000L
+    /** Jawaban GET /api/rincian, berurutan; yang terakhir diulang. Kosong = mesin lama. */
+    @Volatile private var rincian = listOf<String>()
+    private val hitungRincian = java.util.concurrent.atomic.AtomicInteger()
 
     private fun data(): String {
         val isi = mutableListOf<String>()
@@ -87,7 +91,7 @@ class UjiMedia : UjiLayar() {
             val video = n.endsWith("mp4")
             isi += """{"t":"media","id":"m$i","folder_id":"","name":"$n","kind":"${if (video) "video" else "image"}","dim":"${listOf("2D", "3D", "Real")[i % 3]}",
                 "item":"i","file":"m$i.${n.substringAfterLast('.')}","animated":${if (n.endsWith("gif")) 1 else 0},"width":1280,"height":720,
-                "duration_ms":${if (video) 65000 * (i + 1) else "null"},"size":${1_500_000 * (i + 1)},"created_at":${1_760_000_000 + i},"labels":[${label[i]}]${seri[i] ?: ""}}"""
+                "duration_ms":${if (video) 65000 * (i + 1) else "null"},"size":${ukuran * (i + 1)},"created_at":${1_760_000_000 + i},"labels":[${label[i]}]${seri[i] ?: ""}}"""
         }
         return """{"head":3,"base":"$alamat/ia","more":false,"next":{"rev":3,"id":"m:m5"},"items":[${isi.joinToString(",")}]}"""
     }
@@ -101,6 +105,11 @@ class UjiMedia : UjiLayar() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val jalur = request.url.encodedPath
+                if (jalur == "/api/rincian") {
+                    if (request.method == "POST") kiriman += jalur to JSONObject()
+                    val r = rincian
+                    return if (r.isEmpty()) MockResponse(code = 404, body = """{"detail":"Not Found"}""") else MockResponse(body = r[minOf(hitungRincian.getAndIncrement(), r.lastIndex)])
+                }
                 if (request.method == "POST") {
                     val badan = JSONObject(request.body!!.utf8())
                     kiriman += jalur to badan
@@ -503,6 +512,57 @@ class UjiMedia : UjiLayar() {
         ket("Seret Matahari terbenam.jpg").performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, y / 10)) }; up() }
         teks("Simpan").performClick()
         assertEquals(listOf("m5", "m2"), kirimanKe("/v1/playlist").last().getJSONArray("ids").teks())
+    }
+
+    private fun akunIa(urutan: Int?, item: Int, vararg isi: Pair<String, Pair<Int, Long>>) = JSONObject().put("id", urutan?.let { "a$it" }).put("urutan", urutan)
+        .put("last4", urutan?.let { "k${it}Pq" }).put("item", item).apply { isi.forEach { (k, v) -> put(k, JSONObject().put("n", v.first).put("byte", v.second)) } }
+
+    @Test
+    fun rincian_storage() {
+        Reel.setelan.alamatVps.atur(alamat)
+        ukuran = 512L * 1024 * 1024
+        val akun = JSONArray(listOf(
+            akunIa(1, 4, "video" to (2 to 1_610_612_736L), "gambar" to (3 to 7_516_192_768L), "poster" to (5 to 52_428_800L), "thumbnail" to (5 to 3_145_728L), "lepas" to (2 to 199_000_000L), "sementara" to (3 to 1_540_147_964L)),
+            akunIa(2, 1, "video" to (1 to 2_147_483_648L), "poster" to (1 to 98_000L), "thumbnail" to (1 to 25_000L)), akunIa(3, 0),
+        ))
+        val siap = JSONObject().put("berjalan", false).put("selesai", 5).put("total", 5).put("waktu", 1_766_890_000L).put("akun", akun).put("gagal", JSONArray())
+            .put("lepas", JSONArray(listOf(JSONObject().put("item", "contoh-item").put("file", "012.mp4").put("byte", 150_000_000L))))
+        rincian = listOf("""{"berjalan":true,"selesai":2,"total":5,"galat":null,"waktu":null,"akun":[],"gagal":[],"lepas":[]}""", siap.toString())
+        muat()
+        potret("media_kisi_rincian")
+        ket("Rincian Storage").performClick()
+        tungguTeks("Membaca isi Archive: 2 dari 5 item")
+        potret("rincian_menghitung")
+        tungguTeks("Akun 1 · ••••k1Pq")
+        layar.onNodeWithText("10,55 GB").assertExists() // media 10,5 GB ditambah poster dan thumbnail
+        teks("5 media di 4 item").assertExists()
+        teks("Belum ada media di akun ini.").assertExists()
+        potret("rincian_atas")
+        teks("Kreator").performScrollTo().performClick()
+        teks("Studio Contoh").assertExists()
+        teks("Tanpa kreator").assertExists()
+        teks("Bulan").performClick()
+        teks("Oktober 2025").performScrollTo()
+        potret("rincian_tengah")
+        teks("2 file tanpa media").performScrollTo().performClick()
+        teks("contoh-item/012.mp4 · 143,1 MB").assertExists()
+        teks("3 potongan upload").performScrollTo()
+        potret("rincian_bawah")
+        ket("Hitung ulang").performClick()
+        tunggu { kiriman.any { it.first == "/api/rincian" } }
+        layar.onNodeWithText("Taman kota.jpg").performScrollTo().performClick()
+        assertEquals("m5" to Tempat.Daftar, vm.tonton to vm.tempat)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi", fontScale = 1.3f)
+    fun rincian_storage_mesin_lama() {
+        Reel.setelan.alamatVps.atur(alamat)
+        muat()
+        ket("Rincian Storage").performClick()
+        tungguTeks("Mesin VPS perlu diperbarui supaya poster")
+        teks("6 media di 1 item Archive").assertExists() // hitungan dari HP tetap tampil
+        potret("rincian_mesin_lama")
     }
 
     @Test
