@@ -105,6 +105,46 @@ class UjiPengaturan : UjiLayar() {
     }
 
     @Test
+    fun kunci_reeloff() {
+        val s = ServerTiruan().also { server = it }
+        val kunci = "7K2QF-9XWMA-3T8RC-BV5ND-H4ZEP"
+        s.balas("POST /v1/viewers", """{"error":"Alamat tidak ada"}""", 404)
+        buka(Halaman.PENONTON)
+        tunggu("Server belum mengenal kunci ReelOFF", sebagian = true)
+        s.balas("POST /v1/viewers", """{"required":false,"viewers":[]}""")
+        layar.onNodeWithText("Coba lagi").performClick()
+        tunggu("Buat satu kunci dulu")
+        klik("Wajibkan kunci")
+        assertFalse("tanpa kunci tidak bisa diwajibkan", ada("Wajibkan kunci?"))
+        ketik("Untuk siapa", "HP utama")
+        s.balas("POST /v1/viewers", """{"required":false,"key":"$kunci","viewers":[{"id":"aa","name":"HP utama","created_at":1798680000}]}""")
+        klik("Buat kunci")
+        tunggu(kunci)
+        assertEquals("""{"action":"add","name":"HP utama"}""", s.badan("POST /v1/viewers").toString())
+        potretSemua("atur-penonton-kunci")
+        layar.onNodeWithText("Salin").performClick()
+        val papan = RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java).primaryClip!!
+        assertEquals(kunci, papan.getItemAt(0).text.toString())
+        assertTrue(papan.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+        layar.onNodeWithText("Sudah kusimpan").performClick()
+        assertFalse(terlihat(kunci))
+        tunggu("Kunci yang aktif (1)")
+        potret("atur-penonton")
+
+        klik("Wajibkan kunci")
+        tunggu("Wajibkan kunci?")
+        potretSemua("atur-penonton-wajib")
+        s.balas("POST /v1/viewers", """{"required":true,"viewers":[{"id":"aa","name":"HP utama","created_at":1798680000}]}""")
+        layar.onNodeWithText("Wajibkan").performClick()
+        tunggu("Tanpa kunci, ReelOFF tidak menampilkan koleksimu")
+        assertEquals("""{"action":"require","on":true}""", s.badan("POST /v1/viewers").toString())
+        klik("Cabut")
+        tunggu("Cabut kunci HP utama?")
+        layar.onAllNodesWithText("Cabut")[1].performClick()
+        layar.tunggu { s.badan("POST /v1/viewers").toString() == """{"action":"delete","id":"aa"}""" }
+    }
+
+    @Test
     fun utama_huruf_besar() {
         RuntimeEnvironment.setFontScale(1.3f)
         buka()

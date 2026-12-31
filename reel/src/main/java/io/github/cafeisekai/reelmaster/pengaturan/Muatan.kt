@@ -3,6 +3,7 @@ package io.github.cafeisekai.reelmaster.pengaturan
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -175,6 +176,11 @@ fun TombolCli(perintah: String, modifier: Modifier = Modifier) = OutlinedButton(
     Ikon(R.drawable.lucide_square_terminal, null, Modifier.padding(end = 8.dp).size(18.dp))
     Text("Atur lewat CLI")
 }
+
+/** Ditandai rahasia, jadi Android tidak memperlihatkannya di pratinjau salinan. */
+fun salinRahasia(konteks: Context, teks: String) = konteks.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+    ClipData.newPlainText("kunci", teks).apply { description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) } }
+)
 
 fun salin(konteks: Context, label: String, teks: String) =
     konteks.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, teks))

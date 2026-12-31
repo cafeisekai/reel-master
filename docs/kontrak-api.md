@@ -69,6 +69,9 @@ Mesin lama membalas 404 untuk alamat baru: aplikasi menampilkan "Mesin VPS perlu
 ```
 Byte dan byte per detik. `riwayat` satu titik per menit, paling banyak 360 (6 jam), urut lama ke baru. `cakupan` = detik yang tercakup rata-rata (kurang dari 21600 sesaat setelah layanan mulai); `rata6jam` boleh null.
 
+### `POST /v1/viewers` (Worker, kunci Admin)
+Kunci penonton ReelOFF. `{"action":"list"}`, `{"action":"add","name":"HP utama"}`, `{"action":"delete","id":"..."}`, atau `{"action":"require","on":true}`. Balasan selalu `{"required":false,"viewers":[{"id","name","created_at"}]}`; `add` menambah `key`, yang hanya dikirim sekali. Mewajibkan tanpa satu kunci pun dibalas 409. Selama diwajibkan, `GET /v1/sync` butuh kunci penonton, Admin, atau VPS.
+
 ### `GET /api/transfer`, `POST /api/transfer`
 Cloud Transfer: link diunduh lalu dikirim apa adanya ke akun rclone, di antrean yang terpisah dari job ReelOFF.
 ```json
