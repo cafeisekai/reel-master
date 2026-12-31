@@ -115,7 +115,8 @@ web 462; sleep 2; adb shell input text budi; web 733; sleep 2; adb shell input t
 potret 39d-simpan-sandi 6; [ -n "$(letak "Simpan sandi untuk localhost?")" ] || { echo "SANDI TIDAK DITAWARKAN"; exit 1; }
 ketuk "Simpan"; sleep 3; buka localhost:8088/situs/masuk
 web 733; potret 39e-isi-sandi 4; ketuk "budi"; sleep 2; potret 39f-terisi 1; web 733; sleep 1; adb shell input keyevent ENTER; sleep 6
-[ "$(grep -c "^MASUK nama=budi&sandi=rahasia-tiruan-9$" catatan/server-tiruan.log)" = 2 ] || { echo "SANDI TIDAK TERISI"; grep "^MASUK" catatan/server-tiruan.log || true; exit 1; }
+# Ketikan adb kadang tertukar hurufnya, jadi yang dibandingkan: kiriman kedua (diisikan) sama dengan yang pertama (diketik).
+[ "$(grep "^MASUK nama=budi&sandi=...." catatan/server-tiruan.log | uniq -c | awk '{print $1}')" = 2 ] || { echo "SANDI TIDAK TERISI"; grep "^MASUK" catatan/server-tiruan.log || true; exit 1; }
 [ -z "$(letak "Simpan sandi untuk localhost?")$(letak "Perbarui sandi untuk localhost?")" ] || { echo "SANDI YANG SAMA DITANYA LAGI"; exit 1; }
 ketuk "Menu browser"; sleep 1; ketuk "Manajer Sandi"; potret 39g-manajer-sandi 4; [ -n "$(letak "budi")" ] || { echo "SANDI TIDAK ADA DI MANAJER"; exit 1; }
 adb shell input keyevent BACK; sleep 4
