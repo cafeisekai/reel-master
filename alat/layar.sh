@@ -102,7 +102,14 @@ for _ in 1 2 3 4; do [ -n "$(letak "localhost:8088/situs")" ] && break; adb shel
 adb shell input swipe 540 462 540 462 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
 ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 10; [ -n "$(letak "Setelan uBlock Origin")" ] || { echo "SETELAN UBLOCK TIDAK TERBUKA"; exit 1; }
 # Manajer Sandi: ditawari setelah masuk akun, lalu diisikan dengan satu ketukan.
-buka() { ketuk "Alamat"; sleep 2; adb shell input text "$1"; adb shell input keyevent ENTER; sleep "${2:-8}"; }
+buka() { # ketikan adb kadang hilang sebagian di emulator yang lambat: dipotret, lalu diulang bila alamatnya bukan itu
+  for n in 1 2 3; do
+    ketuk "Alamat"; sleep 3; adb shell input text "$1"; sleep 1; adb exec-out screencap -p > "$O/ketik-$n.png"; adb shell input keyevent ENTER; sleep "${2:-8}"
+    [ -n "$(letak "$1")" ] && return 0
+    echo "ALAMAT BUKAN $1 (percobaan $n)"; cp "$O/ketik-$n.png" "$O/ketik-rusak-$n.png"
+  done
+  adb exec-out screencap -p > "$O/hilang.png"; exit 1
+}
 buka localhost:8088/situs/masuk
 web 462; sleep 2; adb shell input text budi; web 733; sleep 2; adb shell input text rahasia-tiruan-9; potret 39c-masuk 1; adb shell input keyevent ENTER
 potret 39d-simpan-sandi 6; [ -n "$(letak "Simpan sandi untuk localhost?")" ] || { echo "SANDI TIDAK DITAWARKAN"; exit 1; }
