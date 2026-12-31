@@ -74,9 +74,9 @@ Cloud Transfer: link diunduh lalu dikirim apa adanya ke akun rclone, di antrean 
 ```json
 {"links":["https://...","pikpak:Film/a.mkv"],"tujuan":"gdrive:Film/2026","akses":{"https://...":{"kuki":"..."}}}
 ```
-Balasan `{"id":85,"tujuan":"gdrive:Film/2026"}`. `akses` opsional, sama seperti di `POST /api/jobs`. Link bisa berupa alamat rclone; isinya dialirkan langsung tanpa disimpan di disk.
+Balasan `{"id":85,"tujuan":"gdrive:Film/2026"}`. `akses` opsional, sama seperti di `POST /api/jobs`. `ekstrak: true` membuka arsip sebelum dikirim, dengan `sandi` opsional. Link bisa berupa alamat rclone; isinya dialirkan langsung tanpa disimpan di disk, kecuali saat `ekstrak`.
 
-GET membalas `{"transfer":[{"id":85,"stage":"awan","status":"jalan","note":"kirim 45%  6532/14500 MB  5.0 MB/s  sisa 26 menit","size":0,"src":["..."],"timer":false,"tujuan":"gdrive:Film/2026"}]}`. Daftar yang sama ikut di pesan WebSocket sebagai `transfer`; mesin lama tidak mengirimnya. Tahapnya `periksa`, `unduh`, `awan`, `selesai`. Nomornya satu urutan dengan job, jadi jeda, lanjut, ulang, dan batal memakai `POST /api/jobs/{id}/{perintah}`. Transfer tidak muncul di `GET /api/jobs`.
+GET membalas `{"transfer":[{"id":85,"stage":"awan","status":"jalan","note":"kirim 45%  6532/14500 MB  5.0 MB/s  sisa 26 menit","size":0,"src":["..."],"timer":false,"tujuan":"gdrive:Film/2026","ekstrak":false}]}`. Daftar yang sama ikut di pesan WebSocket sebagai `transfer`; mesin lama tidak mengirimnya. Tahapnya `periksa`, `unduh`, `ekstrak`, `awan`, `selesai`. Transfer yang menunggu sandi arsip diisi lewat `POST /api/jobs/{id}/sandi`. Nomornya satu urutan dengan job, jadi jeda, lanjut, ulang, dan batal memakai `POST /api/jobs/{id}/{perintah}`. Transfer tidak muncul di `GET /api/jobs`.
 
 ### `GET /api/rincian`, `POST /api/rincian`
 ```json

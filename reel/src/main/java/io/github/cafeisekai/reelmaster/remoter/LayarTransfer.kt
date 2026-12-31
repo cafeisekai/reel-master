@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,12 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cafeisekai.reelmaster.R
 import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.pengaturan.Halaman
 import io.github.cafeisekai.reelmaster.ui.BarisKartu
+import io.github.cafeisekai.reelmaster.ui.BarisSaklar
 import io.github.cafeisekai.reelmaster.ui.DialogTeks
 import io.github.cafeisekai.reelmaster.ui.DialogYakin
 import io.github.cafeisekai.reelmaster.ui.Ikon
@@ -104,6 +108,7 @@ internal fun LayarTransfer(antrean: Antrean) {
             }
         }
     }
+    DialogSandi(isi)
     batal?.let { j ->
         DialogYakin(
             "Batalkan transfer #${j.id}?", "Unduhannya di VPS dibuang. File yang sudah sampai di cloud tidak ikut terhapus.", "Batalkan transfer", bahaya = true, saatTutup = { batal = null },
@@ -129,9 +134,10 @@ private fun KartuTransfer(job: Job, laju: Long?, saatBatal: () -> Unit) = Bingka
         val kecepatan = lajuCatatan(job) ?: laju?.let { "${teksUkuran(it)}/dtk" }
         Text(listOfNotNull("${Math.round(bagian * 100)}%", kecepatan).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
     }
-    if (job.note.isNotEmpty()) Redup(job.note, 6)
-    if (!selesai) Redup("Ke ${teksTujuan(job.tujuan.orEmpty())}", 2)
+    if (u.catatan.isNotEmpty()) Redup(u.catatan, 6)
+    if (!selesai) Redup("Ke ${teksTujuan(job.tujuan.orEmpty())}" + if (job.ekstrak) ", arsip diekstrak" else "", 2)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (u.aksi == Aksi.SANDI) Button({ KeadaanRemoter.buka(job) }, TINGGI) { Text("Isi sandi") }
         for (t in tombolJob(job)) when {
             t.aksi != "batal" -> OutlinedButton({ KeadaanRemoter.perintah("/api/jobs/${job.id}/${t.aksi}") }, TINGGI) { Text(t.label) }
             selesai -> TextButton({ KeadaanRemoter.perintah("/api/jobs/${job.id}/batal") }, TINGGI) { Text("Hapus dari daftar") }
@@ -161,7 +167,17 @@ internal fun LayarTambahTransfer(k: KeadaanTransfer) {
                 k.tujuan?.let(::teksTujuan) ?: "Pilih akun dan folder", 0, 1, keterangan = if (k.tujuan == null) "Akun yang tersimpan di Config rclone" else "Ketuk untuk mengganti",
                 ikon = R.drawable.lucide_folder_input, barisJudul = 3,
             ) { KeadaanRemoter.tampil = Tampil.TujuanTransfer }
-            Keterangan("File dikirim apa adanya: nama tetap, arsip tidak dibuka, dan tanpa encode. Salinan di VPS dihapus setelah hasilnya cocok.")
+
+            JudulBagian("Arsip")
+            BarisSaklar("Ekstrak sebelum dikirim", k.ekstrak, 0, 1, keterangan = "Untuk RAR, ZIP, dan 7z") { k.ekstrak = it }
+            if (k.ekstrak) {
+                OutlinedTextField(
+                    k.sandi, { k.sandi = it; k.galat = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Sandi arsip (kosongkan bila tidak ada)") },
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                Keterangan("Isi tiap arsip masuk ke folder bernama arsipnya, dan arsipnya sendiri tidak dikirim. Arsip di dalam arsip tetap utuh. Butuh ruang VPS sekitar 2 kali ukuran arsip atau lebih.")
+            }
+            Keterangan(if (k.ekstrak) "Nama file tetap dan tanpa encode. Salinan di VPS dihapus setelah hasilnya cocok." else "File dikirim apa adanya: nama tetap, arsip tidak dibuka, dan tanpa encode. Salinan di VPS dihapus setelah hasilnya cocok.")
 
             k.galat?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             TombolKunci(k.galat)

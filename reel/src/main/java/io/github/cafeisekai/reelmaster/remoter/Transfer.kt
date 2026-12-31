@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Cloud Transfer: link diunduh VPS lalu dikirim apa adanya ke akun rclone. Tidak lewat formulir dan encode.
+// Cloud Transfer: link diunduh VPS lalu dikirim ke akun rclone, tanpa formulir dan encode. Arsip hanya dibuka bila diminta.
 
 enum class KelompokTransfer(val judul: String) { JALAN("Berjalan"), GAGAL("Gagal"), SELESAI("Selesai") }
 
@@ -47,6 +47,8 @@ internal class KeadaanTransfer {
     var dariBrowser by mutableStateOf<List<Tangkapan>>(emptyList())
         private set
     private var sertakanKuki = false
+    var ekstrak by mutableStateOf(false)
+    var sandi by mutableStateOf("")
     var sibuk by mutableStateOf(false)
     var galat by mutableStateOf<String?>(null)
 
@@ -71,7 +73,11 @@ internal class KeadaanTransfer {
     fun badan(link: List<String>, tujuan: String): JSONObject {
         val akses = JSONObject()
         dariBrowser.filter { it.link in link }.forEach { t -> t.akses(sertakanKuki)?.let { akses.put(t.link, it) } }
-        return JSONObject().put("links", JSONArray(link)).put("tujuan", tujuan).apply { if (akses.length() > 0) put("akses", akses) }
+        return JSONObject().put("links", JSONArray(link)).put("tujuan", tujuan).apply {
+            if (akses.length() > 0) put("akses", akses)
+            if (ekstrak) put("ekstrak", true)
+            if (ekstrak && sandi.isNotEmpty()) put("sandi", sandi)
+        }
     }
 
     fun tutup() {
@@ -103,6 +109,8 @@ internal class KeadaanTransfer {
                     val teks = "Transfer #$id masuk antrean"
                     KeadaanBrowser.terkumpul.removeAll { t -> asal.any { it.link == t.link } }
                     sumber.bersihkan()
+                    ekstrak = false // pilihan untuk satu transfer, supaya yang berikutnya tidak terekstrak tanpa sengaja
+                    sandi = ""
                     if (KeadaanRemoter.tampil == Tampil.TambahTransfer) tutup() else dariBrowser = emptyList()
                     if (asal.isEmpty()) KeadaanRemoter.beriTahu(teks) else KeadaanBrowser.beriTahu(teks)
                 }

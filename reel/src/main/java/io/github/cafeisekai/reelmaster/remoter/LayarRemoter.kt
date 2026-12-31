@@ -234,6 +234,7 @@ fun LayarRemoter() {
             if (antrean.transfer.orEmpty().any { it.id == minta }) {
                 Notifikasi.tutup(Reel.app, minta)
                 KeadaanRemoter.tampil = Tampil.Transfer
+                antrean.transfer?.firstOrNull { it.id == minta && uraikan(it).aksi != null }?.let(KeadaanRemoter::buka)
                 Reel.kemudi.mintaBukaJob = null
             } else if (job != null) {
                 KeadaanRemoter.tampil = Tampil.Daftar
@@ -259,6 +260,20 @@ fun LayarRemoter() {
         Tampil.TambahTransfer -> LayarTambahTransfer(KeadaanRemoter.transfer)
         Tampil.TujuanTransfer -> LayarTujuan(KeadaanRemoter.transfer)
         Tampil.SumberCloud -> LayarRclone(KeadaanRemoter.transfer.sumber, Tampil.TambahTransfer)
+    }
+}
+
+/** Isian sandi untuk job atau transfer yang dipilih di [KeadaanRemoter.sandiUntuk]. */
+@Composable
+internal fun DialogSandi(jobs: List<Job>?) {
+    val id = KeadaanRemoter.sandiUntuk ?: return
+    val note = jobs?.firstOrNull { it.id == id }?.note.orEmpty()
+    DialogTeks(
+        arsipBersandi(note)?.let { "Sandi $it" } ?: "Sandi arsip #$id", tombol = "Kirim sandi", rahasia = true,
+        label = if ("(isi - " in note) "Sandi arsip, atau - untuk melewatinya" else "Sandi arsip",
+        galat = if (note.startsWith("Sandi arsip belum cocok")) "Sandi yang sudah diisi belum cocok untuk arsip ini" else null, saatTutup = { KeadaanRemoter.sandiUntuk = null }) { sandi ->
+        KeadaanRemoter.sandiUntuk = null
+        KeadaanRemoter.perintah("/api/jobs/$id/sandi", JSONObject().put("password", sandi))
     }
 }
 
@@ -447,16 +462,7 @@ private fun LayarDaftar(antrean: Antrean) {
             AntreanKirim.batal(k.kode)
         }
     }
-    KeadaanRemoter.sandiUntuk?.let { id ->
-        val note = antrean.jobs?.firstOrNull { it.id == id }?.note.orEmpty()
-        DialogTeks(
-            arsipBersandi(note)?.let { "Sandi $it" } ?: "Sandi arsip job #$id", tombol = "Kirim sandi", rahasia = true,
-            label = if ("(isi - " in note) "Sandi arsip, atau - untuk melewatinya" else "Sandi arsip",
-            galat = if (note.startsWith("Sandi arsip belum cocok")) "Sandi yang sudah diisi belum cocok untuk arsip ini" else null, saatTutup = { KeadaanRemoter.sandiUntuk = null }) { sandi ->
-            KeadaanRemoter.sandiUntuk = null
-            KeadaanRemoter.perintah("/api/jobs/$id/sandi", JSONObject().put("password", sandi))
-        }
-    }
+    DialogSandi(antrean.jobs)
     BackHandler(menuTambah || menuLain) { menuTambah = false; menuLain = false }
 }
 

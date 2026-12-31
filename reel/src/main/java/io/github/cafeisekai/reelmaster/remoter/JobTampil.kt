@@ -25,6 +25,7 @@ data class Job(
     val catatan: String? = null,
     /** "akun:folder" untuk Cloud Transfer; null untuk job ReelOFF. */
     val tujuan: String? = null,
+    val ekstrak: Boolean = false,
 )
 
 fun JSONArray?.objek(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
@@ -53,6 +54,7 @@ fun bacaJobs(data: JSONObject, kunci: String = "jobs"): List<Job> = data.optJSON
         formulirAwal = if (j.has("formulir_awal")) j.optBoolean("formulir_awal") else null,
         catatan = j.teksAtauNull("catatan"),
         tujuan = j.teksAtauNull("tujuan"),
+        ekstrak = j.optBoolean("ekstrak"),
     )
 }
 
@@ -120,7 +122,7 @@ private val PERSEN_UPLOAD = Regex("upload ([\\d+]+)/\\d+: .*?(\\d+)%|\\(terkirim
 
 /** Angka 0..1 untuk bar; null kalau tahap ini tidak punya angka. */
 fun kemajuan(job: Job): Float? {
-    if (job.stage == "unduh" || job.stage == "awan") return PERSEN.find(job.note)?.let { it.groupValues[1].toInt() / 100f }
+    if (job.stage == "unduh" || job.stage == "awan" || (job.stage == "ekstrak" && job.note.startsWith("ekstrak "))) return PERSEN.find(job.note)?.let { it.groupValues[1].toInt() / 100f }
     val total = job.files.size
     if (total == 0) return null
     if (job.stage == "olah") {

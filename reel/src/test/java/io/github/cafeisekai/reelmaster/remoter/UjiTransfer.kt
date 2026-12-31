@@ -60,6 +60,7 @@ class UjiTransfer : ServerUji() {
         assertEquals("gdrive", teksTujuan("gdrive:"))
         assertEquals(mapOf(KelompokTransfer.JALAN to listOf(5, 4, 1), KelompokTransfer.SELESAI to listOf(3), KelompokTransfer.GAGAL to listOf(2)), kelompokkanTransfer(j).mapValues { (_, v) -> v.map { it.id } })
         assertEquals(null, bacaTransfer(JSONObject("""{"jobs":[]}""")))
+        assertEquals(0.3f, kemajuan(bacaTransfer(JSONObject().put("transfer", JSONArray(listOf(transfer(6, "ekstrak", "jalan", "ekstrak 30%  0.60 GB dari 2.00 GB")))))!!.single()))
     }
 
     @Test
@@ -145,6 +146,40 @@ class UjiTransfer : ServerUji() {
         Reel.kemudi.mintaBukaJob = 10
         ada("#10")
         assertEquals(Tampil.Transfer, KeadaanRemoter.tampil)
+    }
+
+    @Test
+    fun ekstrak() {
+        siap()
+        transferWs = JSONArray(listOf(
+            transfer(14, "ekstrak", "menunggu", "Sandi arsip belum cocok untuk paket 1.rar: reelctl sandi 14").put("ekstrak", true),
+            transfer(13, "ekstrak", "jalan", "ekstrak 30%  0.60 GB dari 2.00 GB").put("ekstrak", true),
+        ))
+        val k = KeadaanRemoter.transfer
+        k.pilihTujuan("gdrive:Film")
+        k.sumber.teks = "https://a.test/a.rar"
+        KeadaanRemoter.tampil = Tampil.TambahTransfer
+        pasang { LayarRemoter() }
+        assertFalse("bawaannya mati", k.badan(listOf("x"), "y").has("ekstrak"))
+        assertEquals(0, hitung("Sandi arsip"))
+        layar.onNodeWithText("Ekstrak sebelum dikirim").performScrollTo().performClick()
+        layar.onNodeWithText("Sandi arsip (kosongkan bila tidak ada)").performScrollTo().performTextInput("rahasia")
+        potret("transfer-ekstrak")
+        layar.onNodeWithText("Mulai transfer").performScrollTo().performClick()
+        ada("Transfer #90 masuk antrean")
+        assertTrue(akhir().getBoolean("ekstrak"))
+        assertEquals("rahasia", akhir().getString("sandi"))
+        assertFalse(k.ekstrak)
+        assertEquals("", k.sandi)
+        ada("30%")
+        ada("Arsip bersandi: paket 1.rar")
+        potret("transfer-sandi")
+        layar.mainClock.autoAdvance = false // kursor dialog tidak pernah diam di Robolectric
+        layar.onNodeWithText("Isi sandi").performClick()
+        layar.mainClock.advanceTimeBy(1_000)
+        captureScreenRoboImage("build/potret/transfer-sandi-dialog.png")
+        assertEquals(14, KeadaanRemoter.sandiUntuk)
+        KeadaanRemoter.sandiUntuk = null
     }
 
     @Test

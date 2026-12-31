@@ -205,7 +205,7 @@ class Tangani(BaseHTTPRequestHandler):
             print("JOB BARU", badan["links"], "kuki", "sesi=kue-tiruan-77" in a.get("kuki", ""), "ua", "Firefox/" in a.get("ua", ""), "rujukan", a.get("rujukan"), "berkas", a.get("berkas"), flush=True)
             return self.kirim(200, {"id": 10, "akses": bool(badan.get("akses"))})
         if j == "/api/transfer":
-            print("TRANSFER", badan["links"], "ke", badan["tujuan"], "akses", len(badan.get("akses") or {}), flush=True)
+            print("TRANSFER", badan["links"], "ke", badan["tujuan"], "akses", len(badan.get("akses") or {}), "ekstrak", badan.get("ekstrak", False), flush=True)
             return self.kirim(200, {"id": 42, "tujuan": badan["tujuan"]})
         if j == "/api/rclone/telusuri":
             return self.kirim(200, {"isi": [] if badan["jalur"] else [{"nama": n, "folder": True, "ukuran": 0} for n in ("Film", "Musik")]})

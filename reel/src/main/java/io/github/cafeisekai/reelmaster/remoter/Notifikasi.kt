@@ -45,11 +45,10 @@ object Notifikasi {
         m.createNotificationChannel(NotificationChannel(KANAL_KIRIM, "Kiriman file", NotificationManager.IMPORTANCE_LOW))
     }
 
-    private fun judul(kejadian: String, transfer: Boolean) = if (transfer) (if (kejadian == "selesai") "Transfer selesai" else "Transfer gagal") else when (kejadian) {
-        "selesai" -> "Job selesai"
-        "gagal" -> "Job gagal"
-        "formulir" -> "Job menunggu formulir"
-        else -> "Job menunggu sandi arsip"
+    private fun judul(kejadian: String, transfer: Boolean) = (if (transfer) "Transfer " else "Job ") + when (kejadian) {
+        "selesai", "gagal" -> kejadian
+        "formulir" -> "menunggu formulir"
+        else -> "menunggu sandi arsip"
     }
 
     /** Intent ke activity utama; [job] null = buka aplikasi saja. */
