@@ -23,6 +23,9 @@ data class Job(
     val formulirAwal: Boolean? = null,
     /** Yang perlu diketahui tentang isi job, misalnya file yang tidak ikut. */
     val catatan: String? = null,
+    /** "akun:folder" untuk Cloud Transfer; null untuk job ReelOFF. */
+    val tujuan: String? = null,
+    val ekstrak: Boolean = false,
 )
 
 fun JSONArray?.objek(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
@@ -31,7 +34,10 @@ fun JSONArray?.teks(): List<String> = if (this == null) emptyList() else (0 unti
 /** Teks JSON yang boleh null. */
 fun JSONObject.teksAtauNull(kunci: String): String? = if (isNull(kunci)) null else optString(kunci).ifEmpty { null }
 
-fun bacaJobs(data: JSONObject): List<Job> = data.optJSONArray("jobs").objek().map { j ->
+/** Null dari mesin yang belum mengenal Cloud Transfer. */
+fun bacaTransfer(data: JSONObject): List<Job>? = if (data.has("transfer")) bacaJobs(data, "transfer") else null
+
+fun bacaJobs(data: JSONObject, kunci: String = "jobs"): List<Job> = data.optJSONArray(kunci).objek().map { j ->
     val opsi = j.optJSONObject("opsi") ?: JSONObject()
     Job(
         id = j.getInt("id"),
@@ -47,12 +53,14 @@ fun bacaJobs(data: JSONObject): List<Job> = data.optJSONArray("jobs").objek().ma
         hardsub = if (opsi.isNull("hardsub")) null else opsi.optBoolean("hardsub"),
         formulirAwal = if (j.has("formulir_awal")) j.optBoolean("formulir_awal") else null,
         catatan = j.teksAtauNull("catatan"),
+        tujuan = j.teksAtauNull("tujuan"),
+        ekstrak = j.optBoolean("ekstrak"),
     )
 }
 
 private val TAHAP = mapOf(
     "periksa" to "Periksa", "unduh" to "Unduh", "ekstrak" to "Ekstrak", "formulir" to "Formulir", "olah" to "Olah",
-    "upload" to "Upload", "verifikasi" to "Verifikasi", "catat" to "Catat", "bersihkan" to "Bersihkan", "selesai" to "Selesai",
+    "upload" to "Upload", "verifikasi" to "Verifikasi", "catat" to "Catat", "bersihkan" to "Bersihkan", "awan" to "Kirim ke cloud", "selesai" to "Selesai",
 )
 private val STATUS = mapOf("antre" to "antre", "jalan" to "berjalan", "menunggu" to "menunggu", "jeda" to "dijeda", "gagal" to "gagal")
 
@@ -114,7 +122,7 @@ private val PERSEN_UPLOAD = Regex("upload ([\\d+]+)/\\d+: .*?(\\d+)%|\\(terkirim
 
 /** Angka 0..1 untuk bar; null kalau tahap ini tidak punya angka. */
 fun kemajuan(job: Job): Float? {
-    if (job.stage == "unduh") return PERSEN.find(job.note)?.let { it.groupValues[1].toInt() / 100f }
+    if (job.stage == "unduh" || job.stage == "awan" || (job.stage == "ekstrak" && job.note.startsWith("ekstrak "))) return PERSEN.find(job.note)?.let { it.groupValues[1].toInt() / 100f }
     val total = job.files.size
     if (total == 0) return null
     if (job.stage == "olah") {

@@ -408,6 +408,7 @@ private fun LembarTangkapan(t: Tangkapan) {
             k.galatKirim?.let { Keterangan(it, salah = true) }
             TombolKunci(k.galatKirim)
             Button({ k.kirim(listOf(t)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text(if (k.mengirim) "Mengirim…" else "Kirim ke Remoter") }
+            OutlinedButton({ k.kirimKeCloud(listOf(t)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text("Kirim ke Cloud") }
             OutlinedButton({ k.kumpulkan(t) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text("Kumpulkan dulu") }
             Keterangan("Kumpulkan beberapa link kalau ingin semuanya jadi satu job.")
             if (layanan != null && k.aktif?.halaman != t.link) TextButton({ k.bukaHalaman(t) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text("Buka halamannya") }
@@ -460,6 +461,7 @@ private fun LembarTerkumpul() {
             Button({ k.sertakanKuki = true; k.kirim(k.terkumpul.toList()) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) {
                 Text(if (k.mengirim) "Mengirim…" else "Kirim jadi satu job")
             }
+            OutlinedButton({ k.sertakanKuki = true; k.kirimKeCloud(k.terkumpul.toList()) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !k.mengirim) { Text("Kirim ke Cloud") }
         }
     }
 }

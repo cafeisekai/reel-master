@@ -44,6 +44,7 @@ import io.github.cafeisekai.reelmaster.ui.SusunanKartu
 object Halaman {
     const val KUNCI_ADMIN = "kunci-admin"
     const val AKUN_IA = "akun-ia"
+    const val PENONTON = "penonton"
     const val REMOTER = "remoter"
     const val PRESET = "preset"
     const val TENTANG = "tentang"
@@ -74,6 +75,7 @@ class ModelPengaturan : ViewModel() {
 
     val kunci = KeadaanKunci(viewModelScope)
     val akun = KeadaanAkun(viewModelScope)
+    val penonton = KeadaanPenonton(viewModelScope)
     val rclone = KeadaanRclone(viewModelScope)
     val ytdlp = KeadaanYtdlp(viewModelScope)
     val sumber = KeadaanSumber(viewModelScope)
@@ -120,6 +122,7 @@ fun LayarPengaturan(bukaKArchiver: (HalamanKArchiver) -> Unit) {
         when (halaman) {
             Halaman.KUNCI_ADMIN -> HalamanKunci(m)
             Halaman.AKUN_IA -> HalamanAkun(m)
+            Halaman.PENONTON -> HalamanPenonton(m)
             Halaman.REMOTER -> HalamanRemoter(m)
             Halaman.PRESET -> HalamanPreset(m)
             Halaman.TENTANG -> HalamanUtama(m, bukaKArchiver, hanyaTentang = true)
@@ -149,10 +152,11 @@ private fun HalamanUtama(m: ModelPengaturan, bukaKArchiver: (HalamanKArchiver) -
                 SusunanKartu {
                     val nomor by Reel.brankas.perubahan.collectAsState()
                     val ada = remember(nomor) { Reel.jaringan.kunci() != null }
-                    BarisKartu("Kunci Admin", 0, 4, keterangan = if (ada) "Tersimpan di HP ini" else "Belum diisi", ikon = R.drawable.lucide_key_round) { m.ke(Halaman.KUNCI_ADMIN) }
-                    BarisKartu("Akun Internet Archive", 1, 4, keterangan = "Akun untuk upload", ikon = R.drawable.lucide_users) { m.ke(Halaman.AKUN_IA) }
-                    BarisKartu("Konfigurasi Remoter", 2, 4, keterangan = "rclone, yt-dlp, sumber, upload", ikon = R.drawable.lucide_server_cog) { m.ke(Halaman.REMOTER) }
-                    BarisKartu("Preset FFmpeg", 3, 4, keterangan = "Kualitas hasil encode", ikon = R.drawable.lucide_clapperboard) { m.ke(Halaman.PRESET) }
+                    BarisKartu("Kunci Admin", 0, 5, keterangan = if (ada) "Tersimpan di HP ini" else "Belum diisi", ikon = R.drawable.lucide_key_round) { m.ke(Halaman.KUNCI_ADMIN) }
+                    BarisKartu("Kunci ReelOFF", 1, 5, keterangan = "Siapa yang boleh membuka koleksimu", ikon = R.drawable.lucide_shield_check) { m.ke(Halaman.PENONTON) }
+                    BarisKartu("Akun Internet Archive", 2, 5, keterangan = "Akun untuk upload", ikon = R.drawable.lucide_users) { m.ke(Halaman.AKUN_IA) }
+                    BarisKartu("Konfigurasi Remoter", 3, 5, keterangan = "rclone, yt-dlp, sumber, upload", ikon = R.drawable.lucide_server_cog) { m.ke(Halaman.REMOTER) }
+                    BarisKartu("Preset FFmpeg", 4, 5, keterangan = "Kualitas hasil encode", ikon = R.drawable.lucide_clapperboard) { m.ke(Halaman.PRESET) }
                 }
                 JudulBagian("Tentang")
             }

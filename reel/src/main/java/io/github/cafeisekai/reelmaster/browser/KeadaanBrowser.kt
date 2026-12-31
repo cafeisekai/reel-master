@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.edit
 import io.github.cafeisekai.reelmaster.Reel
 import io.github.cafeisekai.reelmaster.remoter.KeadaanRemoter
+import io.github.cafeisekai.reelmaster.remoter.Tampil
 import io.github.cafeisekai.reelmaster.jaringan.pesanPemakai
 import java.io.IOException
 import java.net.URLDecoder
@@ -421,6 +422,15 @@ object KeadaanBrowser {
         terkumpul.removeAll { it.link == t.link }
         terkumpul += if (sertakanKuki) t else t.copy(kuki = "")
         tangkapan = null
+    }
+
+    /** Buka formulir Cloud Transfer berisi [isi]; setelah dikirim kembali ke sini. */
+    fun kirimKeCloud(isi: List<Tangkapan>) {
+        if (mengirim || isi.isEmpty()) return
+        KeadaanRemoter.transfer.terima(isi, sertakanKuki)
+        tangkapan = null
+        lihatTerkumpul = false
+        KeadaanRemoter.tampil = Tampil.TambahTransfer
     }
 
     /** Satu job berisi semua [isi]. */

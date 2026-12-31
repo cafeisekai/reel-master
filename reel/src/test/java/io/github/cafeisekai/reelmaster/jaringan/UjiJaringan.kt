@@ -42,11 +42,14 @@ class UjiJaringan : UjiLayar() {
     }
 
     @Test
-    fun sinkron_terbuka_tidak_membawa_kunci() = runBlocking {
-        Reel.brankas.simpan(Jaringan.KUNCI_ADMIN, "k".repeat(40))
+    fun sinkron_membawa_kunci_bila_ada() = runBlocking {
         balas(200, """{"items":[]}""")
         Reel.jaringan.worker("/v1/sync?rev=0&id=")
         assertNull(server.takeRequest().headers["Authorization"])
+        Reel.brankas.simpan(Jaringan.KUNCI_ADMIN, "k".repeat(40)) // daftar media bisa dikunci untuk penonton
+        balas(200, """{"items":[]}""")
+        Reel.jaringan.worker("/v1/sync?rev=0&id=")
+        assertEquals("Bearer " + "k".repeat(40), server.takeRequest().headers["Authorization"])
     }
 
     @Test

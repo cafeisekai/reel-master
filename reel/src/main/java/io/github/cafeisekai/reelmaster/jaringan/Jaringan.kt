@@ -55,9 +55,9 @@ class Jaringan(private val setelan: Setelan, private val brankas: Brankas) {
 
     fun kunci(): String? = brankas.ambil(KUNCI_ADMIN)?.takeIf { it.isNotBlank() }
 
-    /** Worker. Tanpa [badan] = GET. GET sinkron terbuka, jadi tidak membawa kunci. */
+    /** Worker. Tanpa [badan] = GET, yang tetap jalan tanpa kunci selama daftar media tidak dikunci untuk penonton. */
     suspend fun worker(jalur: String, badan: JSONObject? = null): JSONObject =
-        minta(permintaan(worker + jalur, badan?.badanJson(), denganKunci = badan != null))
+        minta(permintaan(worker + jalur, badan?.badanJson(), denganKunci = badan != null || kunci() != null))
 
     /** Berkas kecil dari Worker (foto), terbuka tanpa kunci. */
     suspend fun unduhWorker(jalur: String): ByteArray = withContext(Dispatchers.IO) {

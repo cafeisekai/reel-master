@@ -25,6 +25,8 @@ data class Antrean(
     val sambungan: Sambungan = Sambungan.MENYAMBUNG,
     val laju: Map<Int, Long> = emptyMap(),
     val waktu: Long = 0,
+    /** Cloud Transfer; null = belum diketahui atau mesin lama. */
+    val transfer: List<Job>? = null,
 )
 
 /**
@@ -121,12 +123,12 @@ object PemantauJob {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                val jobs = try {
-                    bacaJobs(JSONObject(text).also { require(it.has("jobs")) })
+                val (jobs, transfer) = try {
+                    JSONObject(text).also { require(it.has("jobs")) }.let { bacaJobs(it) to bacaTransfer(it) }
                 } catch (_: Exception) {
                     return
                 }
-                terima(g, jobs)
+                terima(g, jobs, transfer)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -138,17 +140,18 @@ object PemantauJob {
         })
     }
 
-    private fun terima(g: Int, jobs: List<Job>) {
+    private fun terima(g: Int, jobs: List<Job>, transfer: List<Job>?) {
+        val semua = jobs + transfer.orEmpty()
         synchronized(this) {
             if (g != generasi) return
             percobaan = 0
             val kini = System.currentTimeMillis()
-            isi.value = Antrean(jobs, Sambungan.TERSAMBUNG, laju.hitung(jobs, kini), kini)
+            isi.value = Antrean(jobs, Sambungan.TERSAMBUNG, laju.hitung(semua, kini), kini, transfer)
         }
         segarkanPenanda(jobs)
         SimpananIsian.sisakan(jobs.map { it.id }.toSet())
-        Notifikasi.proses(Reel.app, jobs)
-        PekerjaJob.atur(Reel.app, jobs.any(::aktif))
+        Notifikasi.proses(Reel.app, semua)
+        PekerjaJob.atur(Reel.app, semua.any(::aktif))
     }
 
     @Synchronized

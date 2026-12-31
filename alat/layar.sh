@@ -64,6 +64,13 @@ if [ -n "$(letak "Nama dasar video (kosong = nama asli)")" ]; then
   [ "$2" -gt "$4" ] || { echo "SERET GAGAL: $dari ke $ke, jadi $*"; exit 1; }
   adb shell input keyevent BACK; sleep 2
 fi
+# Cloud Transfer: tempel link, pilih akun, buat folder baru di dalamnya, lalu kirim.
+ketuk "Cloud Transfer"; potret 20-transfer 4; ketuk "Tambah transfer"; sleep 2; ketuk "Link, satu per baris"; sleep 1; adb shell input text "https://contoh.test/film.mkv"; adb shell input keyevent BACK; sleep 2
+if [ -n "$(letak "Tambah transfer")" ]; then ketuk "Tambah transfer"; sleep 2; fi # emulator tanpa papan ketik: Kembali menutup layarnya
+ketuk "Pilih akun dan folder"; potret 20b-akun 4; ketuk "gdrive"; sleep 3; ketuk "Film"; sleep 3; ketuk "Folder baru"; sleep 2; adb shell input text Baru; potret 20c-folder-baru 2; ketuk "Buat"; sleep 3
+ketuk "Kirim ke Baru"; ketuk "Ekstrak sebelum dikirim"; potret 20d-siap 3; ketuk "Mulai transfer"; potret 20e-terkirim 4
+grep -q "TRANSFER \['https://contoh.test/film.mkv'\] ke gdrive:Film/Baru akses 0 ekstrak True" catatan/server-tiruan.log || { echo "TRANSFER TIDAK SAMPAI UTUH"; grep "TRANSFER" catatan/server-tiruan.log || true; exit 1; }
+if [ -n "$(letak "Menu Cloud Transfer")" ]; then ketuk "Kembali"; sleep 2; fi
 # Browser dengan Firefox sungguhan: halaman ber-cookie, iklan, tombol download, lalu link masuk ke Remoter.
 ketuk "Browser"; potret 30-browser 12; ketuk "Alamat"; sleep 2; adb shell input text "localhost:8088/situs"; adb shell input keyevent ENTER; potret 31-situs 20
 web() { adb shell input tap 540 "$1"; } # letak isi halaman web di uiautomator tidak bisa diandalkan
@@ -95,13 +102,21 @@ for _ in 1 2 3 4; do [ -n "$(letak "localhost:8088/situs")" ] && break; adb shel
 adb shell input swipe 540 462 540 462 1200; potret 38-tekan-lama 3; ketuk "Kirim link ini"; potret 38b-kirim-link 4; ketuk "Kumpulkan dulu"; potret 38c-terkumpul 3
 ketuk "Menu browser"; potret 39-menu 2; ketuk "Pengaturan uBlock Origin"; potret 39b-setelan-ublock 10; [ -n "$(letak "Setelan uBlock Origin")" ] || { echo "SETELAN UBLOCK TIDAK TERBUKA"; exit 1; }
 # Manajer Sandi: ditawari setelah masuk akun, lalu diisikan dengan satu ketukan.
-buka() { ketuk "Alamat"; sleep 2; adb shell input text "$1"; adb shell input keyevent ENTER; sleep "${2:-8}"; }
+buka() { # ketikan adb kadang hilang sebagian di emulator yang lambat: dipotret, lalu diulang bila alamatnya bukan itu
+  for n in 1 2 3; do
+    ketuk "Alamat"; sleep 3; adb shell input text "$1"; sleep 1; adb exec-out screencap -p > "$O/ketik-$n.png"; adb shell input keyevent ENTER; sleep "${2:-8}"
+    [ -n "$(letak "$1")" ] && return 0
+    echo "ALAMAT BUKAN $1 (percobaan $n)"; cp "$O/ketik-$n.png" "$O/ketik-rusak-$n.png"
+  done
+  adb exec-out screencap -p > "$O/hilang.png"; exit 1
+}
 buka localhost:8088/situs/masuk
 web 462; sleep 2; adb shell input text budi; web 733; sleep 2; adb shell input text rahasia-tiruan-9; potret 39c-masuk 1; adb shell input keyevent ENTER
 potret 39d-simpan-sandi 6; [ -n "$(letak "Simpan sandi untuk localhost?")" ] || { echo "SANDI TIDAK DITAWARKAN"; exit 1; }
 ketuk "Simpan"; sleep 3; buka localhost:8088/situs/masuk
 web 733; potret 39e-isi-sandi 4; ketuk "budi"; sleep 2; potret 39f-terisi 1; web 733; sleep 1; adb shell input keyevent ENTER; sleep 6
-[ "$(grep -c "^MASUK nama=budi&sandi=rahasia-tiruan-9$" catatan/server-tiruan.log)" = 2 ] || { echo "SANDI TIDAK TERISI"; grep "^MASUK" catatan/server-tiruan.log || true; exit 1; }
+# Ketikan adb kadang tertukar hurufnya, jadi yang dibandingkan: kiriman kedua (diisikan) sama dengan yang pertama (diketik).
+[ "$(grep "^MASUK nama=budi&sandi=...." catatan/server-tiruan.log | uniq -c | awk '{print $1}')" = 2 ] || { echo "SANDI TIDAK TERISI"; grep "^MASUK" catatan/server-tiruan.log || true; exit 1; }
 [ -z "$(letak "Simpan sandi untuk localhost?")$(letak "Perbarui sandi untuk localhost?")" ] || { echo "SANDI YANG SAMA DITANYA LAGI"; exit 1; }
 ketuk "Menu browser"; sleep 1; ketuk "Manajer Sandi"; potret 39g-manajer-sandi 4; [ -n "$(letak "budi")" ] || { echo "SANDI TIDAK ADA DI MANAJER"; exit 1; }
 adb shell input keyevent BACK; sleep 4

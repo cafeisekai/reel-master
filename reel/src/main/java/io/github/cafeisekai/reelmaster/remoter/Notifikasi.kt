@@ -19,6 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.cafeisekai.reelmaster.R
 import io.github.cafeisekai.reelmaster.Reel
+import io.github.cafeisekai.reelmaster.jaringan.GalatServer
 import java.util.concurrent.TimeUnit
 
 /** Kejadian yang perlu diberitahukan untuk satu job, atau null. */
@@ -44,11 +45,10 @@ object Notifikasi {
         m.createNotificationChannel(NotificationChannel(KANAL_KIRIM, "Kiriman file", NotificationManager.IMPORTANCE_LOW))
     }
 
-    private fun judul(kejadian: String) = when (kejadian) {
-        "selesai" -> "Job selesai"
-        "gagal" -> "Job gagal"
-        "formulir" -> "Job menunggu formulir"
-        else -> "Job menunggu sandi arsip"
+    private fun judul(kejadian: String, transfer: Boolean) = (if (transfer) "Transfer " else "Job ") + when (kejadian) {
+        "selesai", "gagal" -> kejadian
+        "formulir" -> "menunggu formulir"
+        else -> "menunggu sandi arsip"
     }
 
     /** Intent ke activity utama; [job] null = buka aplikasi saja. */
@@ -99,7 +99,7 @@ object Notifikasi {
                 putString(k, baru)
                 // Job yang sudah lama selesai tidak diumumkan saat pertama kali memantau.
                 if (boleh && !(pertama && baru == "selesai")) {
-                    tampilkan(konteks, TAG, job.id, susun(konteks, KANAL_JOB, judul(baru), uraikan(job).judul, job.id).setAutoCancel(true).build())
+                    tampilkan(konteks, TAG, job.id, susun(konteks, KANAL_JOB, judul(baru, job.tujuan != null), uraikan(job).judul, job.id).setAutoCancel(true).build())
                 }
             }
             // Job yang kembali berjalan atau sudah hilang: notifikasinya tidak berlaku lagi.
@@ -122,7 +122,12 @@ class PekerjaJob(konteks: Context, params: WorkerParameters) : CoroutineWorker(k
             return Result.success()
         }
         val jobs = try {
-            bacaJobs(Reel.jaringan.vps("/api/jobs"))
+            bacaJobs(Reel.jaringan.vps("/api/jobs")) + try {
+                bacaTransfer(Reel.jaringan.vps("/api/transfer")).orEmpty()
+            } catch (e: GalatServer) {
+                if (e.kode != 404) return Result.success() // mesin lama belum punya Cloud Transfer
+                emptyList()
+            }
         } catch (e: java.io.IOException) {
             return Result.success() // dicoba lagi pada putaran berikutnya
         }

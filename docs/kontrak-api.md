@@ -69,6 +69,18 @@ Mesin lama membalas 404 untuk alamat baru: aplikasi menampilkan "Mesin VPS perlu
 ```
 Byte dan byte per detik. `riwayat` satu titik per menit, paling banyak 360 (6 jam), urut lama ke baru. `cakupan` = detik yang tercakup rata-rata (kurang dari 21600 sesaat setelah layanan mulai); `rata6jam` boleh null.
 
+### `POST /v1/viewers` (Worker, kunci Admin)
+Kunci penonton ReelOFF. `{"action":"list"}`, `{"action":"add","name":"HP utama"}`, `{"action":"delete","id":"..."}`, atau `{"action":"require","on":true}`. Balasan selalu `{"required":false,"viewers":[{"id","name","created_at"}]}`; `add` menambah `key`, yang hanya dikirim sekali. Mewajibkan tanpa satu kunci pun dibalas 409. Selama diwajibkan, `GET /v1/sync` butuh kunci penonton, Admin, atau VPS.
+
+### `GET /api/transfer`, `POST /api/transfer`
+Cloud Transfer: link diunduh lalu dikirim apa adanya ke akun rclone, di antrean yang terpisah dari job ReelOFF.
+```json
+{"links":["https://...","pikpak:Film/a.mkv"],"tujuan":"gdrive:Film/2026","akses":{"https://...":{"kuki":"..."}}}
+```
+Balasan `{"id":85,"tujuan":"gdrive:Film/2026"}`. `akses` opsional, sama seperti di `POST /api/jobs`. `ekstrak: true` membuka arsip sebelum dikirim, dengan `sandi` opsional. Link bisa berupa alamat rclone; isinya dialirkan langsung tanpa disimpan di disk, kecuali saat `ekstrak`.
+
+GET membalas `{"transfer":[{"id":85,"stage":"awan","status":"jalan","note":"kirim 45%  6532/14500 MB  5.0 MB/s  sisa 26 menit","size":0,"src":["..."],"timer":false,"tujuan":"gdrive:Film/2026","ekstrak":false}]}`. Daftar yang sama ikut di pesan WebSocket sebagai `transfer`; mesin lama tidak mengirimnya. Tahapnya `periksa`, `unduh`, `ekstrak`, `awan`, `selesai`. Transfer yang menunggu sandi arsip diisi lewat `POST /api/jobs/{id}/sandi`. Nomornya satu urutan dengan job, jadi jeda, lanjut, ulang, dan batal memakai `POST /api/jobs/{id}/{perintah}`. Transfer tidak muncul di `GET /api/jobs`.
+
 ### `GET /api/rincian`, `POST /api/rincian`
 ```json
 {"berjalan":false,"selesai":34,"total":34,"galat":null,"waktu":1798420000,
