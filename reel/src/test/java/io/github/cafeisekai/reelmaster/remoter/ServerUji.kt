@@ -30,6 +30,8 @@ abstract class ServerUji : UjiLayar() {
 
     /** Daftar job yang dikirim lewat WebSocket. */
     protected var jobsWs = JSONArray()
+    /** Null = mesin yang belum mengenal Cloud Transfer. */
+    protected var transferWs: JSONArray? = null
     val pesanWs = CopyOnWriteArrayList<String>()
     val soket = CopyOnWriteArrayList<WebSocket>()
 
@@ -57,7 +59,7 @@ abstract class ServerUji : UjiLayar() {
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             pesanWs += text
-            webSocket.send(JSONObject().put("jobs", jobsWs).toString())
+            webSocket.send(JSONObject().put("jobs", jobsWs).putOpt("transfer", transferWs).toString())
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

@@ -82,6 +82,11 @@ internal sealed interface Tampil {
     data class Formulir(val id: Int) : Tampil
     data object Kirim : Tampil
     data object Browser : Tampil
+    data object Transfer : Tampil
+    data object TambahTransfer : Tampil
+    data object TujuanTransfer : Tampil
+    /** Memilih file dari cloud lain sebagai sumber transfer. */
+    data object SumberCloud : Tampil
 }
 
 /** Keadaan layar Remoter, bertahan saat pindah tab dan putar layar. */
@@ -90,6 +95,7 @@ internal object KeadaanRemoter {
     var tambah = KeadaanTambah()
     var formulir: KeadaanFormulir? = null
     var kirim: KeadaanKirim? = null
+    var transfer = KeadaanTransfer()
 
     /** Job yang daftar filenya terbuka. */
     var terbuka by mutableStateOf(emptySet<Int>())
@@ -123,7 +129,7 @@ internal object KeadaanRemoter {
     }
 
     /** Sembunyikan satu per satu, jadi mesin versi lama pun bisa. Satu yang gagal tidak menghentikan sisanya. */
-    fun sembunyikan(ids: List<Int>) {
+    fun sembunyikan(ids: List<Int>, sebutan: String = "job") {
         Reel.lingkup.launch {
             var gagal = 0
             var sebab = ""
@@ -137,7 +143,7 @@ internal object KeadaanRemoter {
                     sebab = e.pesanPemakai()
                 }
             }
-            beriTahu(if (gagal == 0) "${ids.size} job selesai disembunyikan" else "$gagal dari ${ids.size} job belum disembunyikan. $sebab")
+            beriTahu(if (gagal == 0) "${ids.size} $sebutan selesai disembunyikan" else "$gagal dari ${ids.size} $sebutan belum disembunyikan. $sebab")
         }
     }
 
@@ -171,6 +177,7 @@ internal object KeadaanRemoter {
         tambah = KeadaanTambah()
         formulir = null
         kirim = null
+        transfer = KeadaanTransfer()
         terbuka = emptySet()
         sandiUntuk = null
         batalJob = null
@@ -224,7 +231,11 @@ fun LayarRemoter() {
         // Daftar lama bisa belum memuat job itu: tunggu yang langsung dari server.
         if (minta != null && jobs != null) {
             val job = jobs.firstOrNull { it.id == minta }
-            if (job != null) {
+            if (antrean.transfer.orEmpty().any { it.id == minta }) {
+                Notifikasi.tutup(Reel.app, minta)
+                KeadaanRemoter.tampil = Tampil.Transfer
+                Reel.kemudi.mintaBukaJob = null
+            } else if (job != null) {
                 KeadaanRemoter.tampil = Tampil.Daftar
                 KeadaanRemoter.sorot = minta
                 if (uraikan(job).aksi != null || job.id !in KeadaanRemoter.terbuka) KeadaanRemoter.buka(job)
@@ -244,6 +255,10 @@ fun LayarRemoter() {
         is Tampil.Formulir -> KeadaanRemoter.formulir?.let { LayarFormulir(it) }
         Tampil.Kirim -> KeadaanRemoter.kirim?.let { LayarKirim(it) }
         Tampil.Browser -> LayarBrowser { KeadaanRemoter.tampil = Tampil.Daftar }
+        Tampil.Transfer -> LayarTransfer(antrean)
+        Tampil.TambahTransfer -> LayarTambahTransfer(KeadaanRemoter.transfer)
+        Tampil.TujuanTransfer -> LayarTujuan(KeadaanRemoter.transfer)
+        Tampil.SumberCloud -> LayarRclone(KeadaanRemoter.transfer.sumber, Tampil.TambahTransfer)
     }
 }
 
@@ -315,6 +330,8 @@ private fun LayarDaftar(antrean: Antrean) {
         "Remoter",
         pesan = { SnackbarHost(KeadaanRemoter.pesan) },
         aksi = {
+            // Titik: ada transfer yang berjalan.
+            TombolIkon(R.drawable.lucide_cloud_upload, "Cloud Transfer", titik = antrean.transfer.orEmpty().any(::aktif)) { KeadaanRemoter.tampil = Tampil.Transfer }
             TombolIkon(R.drawable.lucide_globe, "Browser") { KeadaanRemoter.tampil = Tampil.Browser }
             Box {
                 TombolIkon(R.drawable.lucide_ellipsis_vertical, "Menu Remoter") { menuLain = true }
@@ -444,7 +461,7 @@ private fun LayarDaftar(antrean: Antrean) {
 }
 
 @Composable
-private fun PitaSambungan(teks: String) = Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+internal fun PitaSambungan(teks: String) = Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
     Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Ikon(R.drawable.lucide_wifi_off, null, Modifier.size(20.dp))
         Text(teks, style = MaterialTheme.typography.bodyMedium)
@@ -452,7 +469,7 @@ private fun PitaSambungan(teks: String) = Surface(shape = RoundedCornerShape(16.
 }
 
 @Composable
-private fun Bingkai(sorot: Boolean = false, saatKlik: (() -> Unit)? = null, isi: @Composable () -> Unit) {
+internal fun Bingkai(sorot: Boolean = false, saatKlik: (() -> Unit)? = null, isi: @Composable () -> Unit) {
     val bentuk = RoundedCornerShape(20.dp)
     val warna = MaterialTheme.colorScheme.surfaceContainerHigh
     val tepi = if (sorot) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
@@ -464,7 +481,7 @@ private fun Bingkai(sorot: Boolean = false, saatKlik: (() -> Unit)? = null, isi:
 }
 
 @Composable
-private fun Redup(teks: String, barisMaks: Int = 4) = Text(
+internal fun Redup(teks: String, barisMaks: Int = 4) = Text(
     teks, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = barisMaks, overflow = TextOverflow.Ellipsis,
 )

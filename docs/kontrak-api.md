@@ -69,6 +69,15 @@ Mesin lama membalas 404 untuk alamat baru: aplikasi menampilkan "Mesin VPS perlu
 ```
 Byte dan byte per detik. `riwayat` satu titik per menit, paling banyak 360 (6 jam), urut lama ke baru. `cakupan` = detik yang tercakup rata-rata (kurang dari 21600 sesaat setelah layanan mulai); `rata6jam` boleh null.
 
+### `GET /api/transfer`, `POST /api/transfer`
+Cloud Transfer: link diunduh lalu dikirim apa adanya ke akun rclone, di antrean yang terpisah dari job ReelOFF.
+```json
+{"links":["https://...","pikpak:Film/a.mkv"],"tujuan":"gdrive:Film/2026","akses":{"https://...":{"kuki":"..."}}}
+```
+Balasan `{"id":85,"tujuan":"gdrive:Film/2026"}`. `akses` opsional, sama seperti di `POST /api/jobs`. Link bisa berupa alamat rclone; isinya dialirkan langsung tanpa disimpan di disk.
+
+GET membalas `{"transfer":[{"id":85,"stage":"awan","status":"jalan","note":"kirim 45%  6532/14500 MB  5.0 MB/s  sisa 26 menit","size":0,"src":["..."],"timer":false,"tujuan":"gdrive:Film/2026"}]}`. Daftar yang sama ikut di pesan WebSocket sebagai `transfer`; mesin lama tidak mengirimnya. Tahapnya `periksa`, `unduh`, `awan`, `selesai`. Nomornya satu urutan dengan job, jadi jeda, lanjut, ulang, dan batal memakai `POST /api/jobs/{id}/{perintah}`. Transfer tidak muncul di `GET /api/jobs`.
+
 ### `GET /api/rincian`, `POST /api/rincian`
 ```json
 {"berjalan":false,"selesai":34,"total":34,"galat":null,"waktu":1798420000,

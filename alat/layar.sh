@@ -64,6 +64,13 @@ if [ -n "$(letak "Nama dasar video (kosong = nama asli)")" ]; then
   [ "$2" -gt "$4" ] || { echo "SERET GAGAL: $dari ke $ke, jadi $*"; exit 1; }
   adb shell input keyevent BACK; sleep 2
 fi
+# Cloud Transfer: tempel link, pilih akun, buat folder baru di dalamnya, lalu kirim.
+ketuk "Cloud Transfer"; potret 20-transfer 4; ketuk "Tambah transfer"; sleep 2; ketuk "Link, satu per baris"; sleep 1; adb shell input text "https://contoh.test/film.mkv"; adb shell input keyevent BACK; sleep 2
+if [ -n "$(letak "Tambah transfer")" ]; then ketuk "Tambah transfer"; sleep 2; fi # emulator tanpa papan ketik: Kembali menutup layarnya
+ketuk "Pilih akun dan folder"; potret 20b-akun 4; ketuk "gdrive"; sleep 3; ketuk "Film"; sleep 3; ketuk "Folder baru"; sleep 2; adb shell input text Baru; potret 20c-folder-baru 2; ketuk "Buat"; sleep 3
+ketuk "Kirim ke Baru"; potret 20d-siap 3; ketuk "Mulai transfer"; potret 20e-terkirim 4
+grep -q "TRANSFER \['https://contoh.test/film.mkv'\] ke gdrive:Film/Baru akses 0" catatan/server-tiruan.log || { echo "TRANSFER TIDAK SAMPAI UTUH"; grep "TRANSFER" catatan/server-tiruan.log || true; exit 1; }
+if [ -n "$(letak "Menu Cloud Transfer")" ]; then ketuk "Kembali"; sleep 2; fi
 # Browser dengan Firefox sungguhan: halaman ber-cookie, iklan, tombol download, lalu link masuk ke Remoter.
 ketuk "Browser"; potret 30-browser 12; ketuk "Alamat"; sleep 2; adb shell input text "localhost:8088/situs"; adb shell input keyevent ENTER; potret 31-situs 20
 web() { adb shell input tap 540 "$1"; } # letak isi halaman web di uiautomator tidak bisa diandalkan

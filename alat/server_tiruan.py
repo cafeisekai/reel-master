@@ -48,6 +48,10 @@ def job(i, stage, status, note, batch=None, files=(), **k):
 
 
 BERKAS = [(f"video/{i:02d}.mkv", "video") for i in range(1, 5)] + [("foto/a.jpg", "image"), ("foto/b.jpg", "image"), ("gerak.gif", "image")]
+TRANSFER = [
+    {"id": 41, "stage": "awan", "status": "jalan", "note": "kirim 45%  6532/14500 MB  5.0 MB/s  sisa 26 menit", "size": 1, "src": ["https://contoh.test/Film.mkv"], "timer": False, "tujuan": "gdrive:Film/2026"},
+    {"id": 40, "stage": "selesai", "status": "selesai", "note": "3 file, 1.20 GB sudah di gdrive:Film/2026", "size": 1, "src": ["pikpak:Album"], "timer": False, "tujuan": "gdrive:Film/2026"},
+]
 JOBS = [
     {**job(9, "unduh", "jalan", "unduh 42%  0.31 GB", "senja-2026"), "formulir_awal": True},
     job(8, "formulir", "menunggu", "Isi formulir: reelctl isi 8"),
@@ -74,6 +78,7 @@ VPS = {
     "/api/vps": vps,
     "/api/status": lambda: {"engine": "active", "disk_free": 39_000_000_000, "disk_total": 100_000_000_000},
     "/api/jobs": lambda: {"jobs": JOBS},
+    "/api/transfer": lambda: {"transfer": TRANSFER},
     "/api/ruang": lambda: {"jatah": 25_000_000_000, "terpakai": 9_400_000_000, "sisa_disk": 39_000_000_000, "folder": [
         {"nama": "j9", "job": 9, "ukuran": 8_100_000_000, "asal": "senja-2026", "status": "jalan", "stage": "unduh", "bisa_hapus": False, "alasan": "Job sedang jalan"},
         {"nama": "j6", "job": 6, "ukuran": 1_200_000_000, "asal": "hutan-lumut", "status": "gagal", "stage": "unduh", "bisa_hapus": True, "alasan": ""},
@@ -199,6 +204,11 @@ class Tangani(BaseHTTPRequestHandler):
             a = (badan.get("akses") or {}).get(badan["links"][0]) or {}
             print("JOB BARU", badan["links"], "kuki", "sesi=kue-tiruan-77" in a.get("kuki", ""), "ua", "Firefox/" in a.get("ua", ""), "rujukan", a.get("rujukan"), "berkas", a.get("berkas"), flush=True)
             return self.kirim(200, {"id": 10, "akses": bool(badan.get("akses"))})
+        if j == "/api/transfer":
+            print("TRANSFER", badan["links"], "ke", badan["tujuan"], "akses", len(badan.get("akses") or {}), flush=True)
+            return self.kirim(200, {"id": 42, "tujuan": badan["tujuan"]})
+        if j == "/api/rclone/telusuri":
+            return self.kirim(200, {"isi": [] if badan["jalur"] else [{"nama": n, "folder": True, "ukuran": 0} for n in ("Film", "Musik")]})
         if j.endswith("/names"):
             no, isi = {}, []
             for p in badan.get("urutan") or [p for p, _ in BERKAS]:
@@ -234,7 +244,7 @@ class Tangani(BaseHTTPRequestHandler):
         self.close_connection = True
         try:
             while True:
-                b = json.dumps({"jobs": JOBS}).encode()
+                b = json.dumps({"jobs": JOBS, "transfer": TRANSFER}).encode()
                 self.wfile.write(b"\x81" + (bytes([len(b)]) if len(b) < 126 else b"\x7e" + struct.pack(">H", len(b))) + b)
                 self.wfile.flush()
                 time.sleep(3)

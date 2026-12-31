@@ -102,6 +102,8 @@ internal class KeadaanTambah {
     var dipilih by mutableStateOf(emptySet<String>())
     var galatRclone by mutableStateOf<String?>(null)
     var cobaRclone by mutableIntStateOf(0)
+    /** Folder yang dinamai pemakai tetapi baru dibuat saat file pertama dikirim. */
+    private var belumAda = emptySet<String>()
 
     /** Link dari menu Bagikan, ditambahkan di bawah yang sudah ada. */
     fun terima(link: List<String>) {
@@ -175,6 +177,10 @@ internal class KeadaanTambah {
         val di = jalur
         isi = null
         galatRclone = null
+        if (belumAda.any { "$nama:$di" == it || "$nama:$di".startsWith("$it/") }) {
+            isi = emptyList()
+            return
+        }
         try {
             val r = Reel.jaringan.vps("/api/rclone/telusuri", JSONObject().put("nama", nama).put("jalur", di))
             isi = r.optJSONArray("isi").objek().map { IsiRemote(it.getString("nama"), it.optBoolean("folder"), it.optLong("ukuran")) }
@@ -184,6 +190,22 @@ internal class KeadaanTambah {
     }
 
     fun linkRclone(nama: String?): String = "$remote:" + listOfNotNull(jalur.ifEmpty { null }, nama).joinToString("/")
+
+    fun masuk(nama: String) {
+        isi = null
+        jalur = ""
+        remote = nama
+    }
+
+    fun masukFolder(nama: String) {
+        isi = null
+        jalur = listOf(jalur, nama).filter { it.isNotEmpty() }.joinToString("/")
+    }
+
+    fun folderBaru(nama: String) {
+        if (isi.orEmpty().none { it.folder && it.nama == nama }) belumAda = belumAda + linkRclone(nama)
+        masukFolder(nama)
+    }
 
     /** Naik satu tingkat; false bila sudah di daftar remote. */
     fun naik(): Boolean {
@@ -330,9 +352,9 @@ internal fun LayarTambah(k: KeadaanTambah) {
 }
 
 @Composable
-internal fun LayarRclone(k: KeadaanTambah) {
+internal fun LayarRclone(k: KeadaanTambah, asal: Tampil = Tampil.Tambah) {
     LayarPenuh()
-    val keTambah = { KeadaanRemoter.tampil = Tampil.Tambah }
+    val keTambah = { KeadaanRemoter.tampil = asal }
     val kembali = { if (!k.naik()) keTambah() }
     BackHandler(onBack = kembali)
     LaunchedEffect(k.cobaRclone) { if (k.remotes == null || k.cobaRclone > 0) k.muatRemote() }
@@ -367,9 +389,7 @@ internal fun LayarRclone(k: KeadaanTambah) {
                         val r = remotes!!
                         items(r.size, key = { r[it].first }) { i ->
                             BarisKartu(r[i].first, i, r.size, keterangan = r[i].second, ikon = R.drawable.lucide_server) {
-                                k.isi = null
-                                k.jalur = ""
-                                k.remote = r[i].first
+                                k.masuk(r[i].first)
                             }
                         }
                     } else {
@@ -384,10 +404,7 @@ internal fun LayarRclone(k: KeadaanTambah) {
                                 terpilih = link in k.dipilih,
                                 belakang = { Checkbox(link in k.dipilih, { pilih() }) },
                             ) {
-                                if (x.folder) {
-                                    k.isi = null
-                                    k.jalur = listOf(k.jalur, x.nama).filter { it.isNotEmpty() }.joinToString("/")
-                                } else pilih()
+                                if (x.folder) k.masukFolder(x.nama) else pilih()
                             }
                         }
                     }
